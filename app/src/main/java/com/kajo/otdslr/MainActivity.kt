@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
 
     private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) {
+            logDebug("PHOTO_PICKER", "Picker cancelled")
             dispatch("onPhotoCancelled", "null")
             return@registerForActivityResult
         }
@@ -325,7 +326,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildDebugLog(): String = synchronized(debugLock) {
-        "OTDSLR DEBUG LOG\\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\\n\\n" + debugLines.joinToString("\\n")
+        "OTDSLR DEBUG LOG\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n\n" + debugLines.joinToString("\n")
     }
 
     private fun dispatch(name: String, json: String) {
@@ -370,7 +371,10 @@ class MainActivity : ComponentActivity() {
                 if (fixed !== decoded) decoded.recycle()
                 fixed
             }
-        } catch (_: Exception) { null }
+        } catch (error: Exception) {
+            logDebug("PHOTO_DECODE_ERROR", "${error.javaClass.simpleName}: ${error.message}")
+            null
+        }
     }
 
     private fun bitmapDataUrl(source: Bitmap, maxSide: Int, quality: Int): String {
@@ -409,7 +413,8 @@ class MainActivity : ComponentActivity() {
                 }
                 true
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            logDebug("SAVE_ERROR", "${error.javaClass.simpleName}: ${error.message}")
             contentResolver.delete(uri, null, null)
             false
         }
