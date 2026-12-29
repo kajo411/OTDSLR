@@ -112,6 +112,22 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         webViewClient = object : WebViewClient() {
+                            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                                super.onReceivedError(view, request, error)
+                                if (request.isForMainFrame) {
+                                    runOnUiThread { startupMessage.value = "Page load error: ${error.description}" }
+                                }
+                                android.util.Log.e("OTDSLR-WebView", "Load error ${error.errorCode}: ${request.url}")
+                            }
+
+                            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                                super.onReceivedHttpError(view, request, response)
+                                android.util.Log.e("OTDSLR-WebView", "HTTP ${response.statusCode}: ${request.url}")
+                                if (response.statusCode >= 400) {
+                                    runOnUiThread { startupMessage.value = "Asset HTTP ${response.statusCode}: ${request.url.lastPathSegment}" }
+                                }
+                            }
+
                             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                                 assetLoader.shouldInterceptRequest(request.url)
 
