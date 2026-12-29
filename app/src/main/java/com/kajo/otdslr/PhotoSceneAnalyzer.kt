@@ -18,59 +18,71 @@ data class SceneDecision(
 )
 
 /**
- * On-device scene routing. ML Kit labels guide profile selection; luminance
- * and chroma sampling distinguish low-light and monochrome source photos.
- * Pixel rendering remains local and deterministic.
+ * Local scene router. ML Kit labels provide semantic hints while a compact
+ * exposure/chroma analysis prevents a single frame-average from deciding the look.
+ * Rendering remains deterministic and on-device.
  */
 object PhotoSceneAnalyzer {
     private data class Signals(
         val labels: Set<String>,
         val averageLuminance: Float,
-        val averageChroma: Float
+        val averageChroma: Float,
+        val shadowRatio: Float,
+        val highlightRatio: Float,
+        val tonalSpread: Float
     )
 
     suspend fun analyze(bitmap: Bitmap): SceneDecision {
         val signals = analyzeSignals(bitmap)
         val labels = signals.labels
-        val lowLight = signals.averageLuminance < 0.24f
-        // Monochrome is never selected automatically; it is a manual user action.
-        val portrait = labels.any { it in setOf(
-            "person", "face", "human", "people", "portrait", "selfie",
-            "head", "man", "woman", "boy", "girl", "child", "beard"
-        ) }
-        val landscape = labels.any {
-            it in setOf(
-                "landscape", "mountain", "mountains", "sky", "nature",
-                "plant", "tree", "forest", "water", "beach", "outdoor",
-                "building", "architecture"
-            )
-        }
+        val lowLight = signals.averageLuminance < 0.23f ||
+            (signals.shadowRatio > 0.58f && signals.highlightRatio < 0.10f)
+        val portrait = labels.any { it in PORTRAIT_LABELS }
+        val landscape = labels.any { it in LANDSCAPE_LABELS }
+        val highContrast = signals.tonalSpread > 0.58f ||
+            (signals.shadowRatio > 0.30f && signals.highlightRatio > 0.20f)
 
+        // Subject type has priority; exposure distribution then selects the
+        // safest rendition within that family.
         val look = when {
-            // Subject identity takes priority over scene brightness: a dark
-            // portrait remains a portrait rather than being routed to a night look.
-            portrait && signals.averageLuminance > 0.66f -> "NIKON_Z9_RICH_TONE_PORTRAIT"
+            portrait && (signals.highlightRatio > 0.16f || signals.averageLuminance > 0.69f) ->
+                "NIKON_Z9_RICH_TONE_PORTRAIT"
+            portrait && lowLight -> "LEICA_PORTRAIT"
             portrait -> "NIKON_Z9_PORTRAIT"
             lowLight -> "LEICA_NIGHT"
-            landscape && signals.averageChroma > 0.28f -> "NIKON_Z9_LANDSCAPE"
+            landscape && signals.averageChroma > 0.28f && !highContrast ->
+                "NIKON_Z9_LANDSCAPE"
             landscape -> "HASSELBLAD_LANDSCAPE"
-            signals.averageChroma > 0.31f -> "NIKON_Z9_STANDARD"
-            signals.averageChroma in 0.13f..0.31f -> "HASSELBLAD_NATURAL_COLOR"
+            signals.averageChroma > 0.32f && !highContrast -> "NIKON_Z9_STANDARD"
+            signals.averageChroma in 0.13f..0.32f -> "HASSELBLAD_NATURAL_COLOR"
             else -> "LEICA_CAMERA_NATURAL"
         }
+
         val profileDescription = when (look) {
-            "NIKON_Z9_RICH_TONE_PORTRAIT" -> "Nikon Z9-inspired Rich Tone Portrait selected for a bright portrait; complexion highlights are protected."
-            "NIKON_Z9_PORTRAIT" -> "Nikon Z9-inspired Portrait selected for natural skin color and gentle tonal separation."
-            "LEICA_NIGHT" -> "Leica-inspired night rendering selected for low-light tones and careful highlight handling."
-            "NIKON_Z9_LANDSCAPE" -> "Nikon Z9-inspired Landscape selected for a vivid outdoor scene with defined greens and blues."
-            "HASSELBLAD_LANDSCAPE" -> "Hasselblad-inspired Landscape selected for a calmer outdoor palette and tonal depth."
-            "NIKON_Z9_STANDARD" -> "Nikon Z9-inspired Standard selected to give a vivid general scene balanced color and contrast."
-            "HASSELBLAD_NATURAL_COLOR" -> "Hasselblad-inspired Natural Color selected for refined, moderate-chroma color and tonal depth."
-            else -> "Leica-inspired Natural selected for a restrained, low-chroma scene with smooth tonal transitions."
+            "NIKON_Z9_RICH_TONE_PORTRAIT" ->
+                "Nikon Z9-inspired Rich Tone Portrait selected; bright skin highlights receive extra protection."
+            "LEICA_PORTRAIT" ->
+                "Leica-inspired Portrait selected for a low-light subject with restrained contrast and skin tones."
+            "NIKON_Z9_PORTRAIT" ->
+                "Nikon Z9-inspired Portrait selected for natural skin color and gentle tonal separation."
+            "LEICA_NIGHT" ->
+                "Leica-inspired Night selected for low-light tones and careful highlight handling."
+            "NIKON_Z9_LANDSCAPE" ->
+                "Nikon Z9-inspired Landscape selected for a vivid outdoor scene with defined greens and blues."
+            "HASSELBLAD_LANDSCAPE" ->
+                "Hasselblad-inspired Landscape selected for outdoor tonal depth and a controlled palette."
+            "NIKON_Z9_STANDARD" ->
+                "Nikon Z9-inspired Standard selected for balanced color and contrast in a vivid scene."
+            "HASSELBLAD_NATURAL_COLOR" ->
+                "Hasselblad-inspired Natural Color selected for refined, moderate-chroma color and tonal depth."
+            else ->
+                "Leica-inspired Natural selected for restrained color and smooth tonal transitions."
         }
+
         val sceneLight = when {
             lowLight -> "Low-light"
-            signals.averageLuminance > 0.78f -> "Bright"
+            signals.highlightRatio > 0.22f -> "Bright/highlight-rich"
+            signals.shadowRatio > 0.42f -> "Shadow-heavy"
             else -> "Natural-light"
         }
         val sceneType = when {
@@ -84,32 +96,50 @@ object PhotoSceneAnalyzer {
             look = look,
             reason = profileDescription,
             aiPowered = true,
-            prompt = "$profileDescription Apply one profile only; preserve the original scene and subject.",
-            engine = "ON-DEVICE ML"
+            prompt = "$profileDescription Preserve natural skin, highlight detail, and the original scene. Avoid excessive saturation and contrast.",
+            engine = "ON-DEVICE ML + TONAL ANALYSIS"
         )
     }
 
     private suspend fun analyzeSignals(bitmap: Bitmap): Signals {
         val labels = detectLabels(bitmap)
-        val sampleW = minOf(72, bitmap.width)
-        val sampleH = minOf(72, bitmap.height)
+        val sampleW = minOf(96, bitmap.width)
+        val sampleH = minOf(96, bitmap.height)
         val sample = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
         var luminance = 0.0
         var chroma = 0.0
+        var shadows = 0
+        var highlights = 0
+        val tonalValues = FloatArray(sampleW * sampleH)
         val row = IntArray(sampleW)
+        var index = 0
         for (y in 0 until sampleH) {
             sample.getPixels(row, 0, sampleW, 0, y, sampleW, 1)
             for (pixel in row) {
                 val r = Color.red(pixel).toFloat() / 255f
                 val g = Color.green(pixel).toFloat() / 255f
                 val b = Color.blue(pixel).toFloat() / 255f
-                luminance += 0.2126 * r + 0.7152 * g + 0.0722 * b
+                val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                luminance += luma
                 chroma += maxOf(r, g, b) - minOf(r, g, b)
+                if (luma < 0.20f) shadows++
+                if (luma > 0.84f) highlights++
+                tonalValues[index++] = luma
             }
         }
         sample.recycle()
+        tonalValues.sort()
         val count = (sampleW * sampleH).coerceAtLeast(1)
-        return Signals(labels, (luminance / count).toFloat(), (chroma / count).toFloat())
+        val p10 = tonalValues[(count * 0.10f).toInt().coerceIn(0, count - 1)]
+        val p90 = tonalValues[(count * 0.90f).toInt().coerceIn(0, count - 1)]
+        return Signals(
+            labels = labels,
+            averageLuminance = (luminance / count).toFloat(),
+            averageChroma = (chroma / count).toFloat(),
+            shadowRatio = shadows.toFloat() / count,
+            highlightRatio = highlights.toFloat() / count,
+            tonalSpread = p90 - p10
+        )
     }
 
     private suspend fun detectLabels(bitmap: Bitmap): Set<String> =
@@ -128,7 +158,10 @@ object PhotoSceneAnalyzer {
             val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
             labeler.process(InputImage.fromBitmap(sample, 0))
                 .addOnSuccessListener { results ->
-                    val found = results.map { it.text.lowercase() }.toSet()
+                    val found = results
+                        .filter { it.confidence >= 0.48f }
+                        .map { it.text.lowercase() }
+                        .toSet()
                     if (sample !== bitmap) sample.recycle()
                     labeler.close()
                     if (continuation.isActive) continuation.resume(found)
@@ -143,4 +176,14 @@ object PhotoSceneAnalyzer {
                 labeler.close()
             }
         }
+
+    private val PORTRAIT_LABELS = setOf(
+        "person", "face", "human", "people", "portrait", "selfie",
+        "head", "man", "woman", "boy", "girl", "child", "beard"
+    )
+    private val LANDSCAPE_LABELS = setOf(
+        "landscape", "mountain", "mountains", "sky", "nature",
+        "plant", "tree", "forest", "water", "beach", "outdoor",
+        "building", "architecture"
+    )
 }
