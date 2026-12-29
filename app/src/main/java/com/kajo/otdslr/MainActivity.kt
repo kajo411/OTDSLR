@@ -32,10 +32,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -549,8 +546,7 @@ private fun OtdslrEditor(
                         bitmap = source.asImageBitmap(),
                         contentDescription = "Original Photo",
                         modifier = Modifier.fillMaxSize()
-                            .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = panX; translationY = panY }
-                            .transformable(zoomState),
+                            .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = panX; translationY = panY },
                         contentScale = ContentScale.Fit
                     )
                 } else {
