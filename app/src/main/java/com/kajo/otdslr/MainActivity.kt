@@ -376,7 +376,7 @@ class MainActivity : ComponentActivity() {
                         else -> "LEICA_NATURAL"
                     }
                     val result = withContext(Dispatchers.Default) {
-                        LocalPhotoEditor.edit(source, selectedLook) { progress, detail ->
+                        LocalPhotoEditor.edit(source, selectedLook, autoMode = look == "Auto") { progress, detail ->
                             runOnUiThread {
                                 dispatch("onProgress", JSONObject()
                                     .put("progress", progress)
