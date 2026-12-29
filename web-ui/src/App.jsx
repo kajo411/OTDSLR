@@ -51,7 +51,7 @@ function LookArtwork({ index }) {
 
 function displayLookName(value) {
   const names = {
-    NATURAL: "Natural", LEICA_PORTRAIT: "Portrait", LEICA_NIGHT: "Night",
+    NATURAL: "Natural", LEICA_NATURAL: "Natural", LEICA_PORTRAIT: "Portrait", LEICA_NIGHT: "Night",
     LEICA_LANDSCAPE: "Landscape", LEICA_MONOCHROM: "Monochrom",
     DIGICAM_CCD: "CCD", DIGICAM_FLASH: "Flash", DIGICAM_Y2K: "Y2K",
     HASSELBLAD_NATURAL_COLOR: "Hasselblad · Natural Color",
