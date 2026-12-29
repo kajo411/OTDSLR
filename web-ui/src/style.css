@@ -1164,3 +1164,11 @@ button:disabled{opacity:.58;}
 @media(prefers-reduced-motion:reduce){
   .catalog-photo img{transition:none!important;}
 }
+
+/* Keep the Edit comparison as plain text controls, not raised glass buttons. */
+.edit-compare .edit-compare-button,
+.edit-compare .edit-compare-button:hover,
+.edit-compare .edit-compare-button:active{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
