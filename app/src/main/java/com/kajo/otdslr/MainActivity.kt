@@ -43,7 +43,6 @@ private val Panel = Color(0xFF17191D)
 private val PanelRaised = Color(0xFF202329)
 private val Gold = Color(0xFFE8C58D)
 private val Muted = Color(0xFF9B9DA3)
-private val Looks = listOf("AUTO", "SONY", "CANON", "LEICA", "FUJIFILM")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -138,7 +137,7 @@ private fun OtdslrEditor(
 ) {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
-    var selectedLook by remember { mutableStateOf("AUTO") }
+    var analysis by remember { mutableStateOf<SceneDecision?>(null) }
     var showOriginal by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose a photo to begin") }
@@ -164,8 +163,29 @@ private fun OtdslrEditor(
                 val bitmap = loadPhoto(uri)
                 original = bitmap
                 enhanced = null
+                analysis = null
                 showOriginal = false
-                status = if (bitmap == null) "Couldn't open this photo. Try another file." else "Ready for enhancement"
+                if (bitmap == null) {
+                    status = "Couldn't open this photo. Try another file."
+                } else {
+                    status = "AI is analyzing the scene and choosing the best camera character…"
+                    val decision = withContext(Dispatchers.IO) {
+                        PhotoSceneAnalyzer.analyze(bitmap)
+                    }
+                    analysis = decision
+                    status = "Applying ${decision.look} to your ${decision.scene.lowercase()}…"
+                    val editResult = withContext(Dispatchers.Default) {
+                        LocalPhotoEditor.edit(bitmap, decision.look)
+                    }
+                    enhanced = editResult.bitmap
+                    showOriginal = false
+                    val engine = if (decision.aiPowered) "Gemini Nano" else "on-device image recognition"
+                    status = if (editResult.personBokehApplied) {
+                        "$engine chose ${decision.look} • person separation applied"
+                    } else {
+                        "$engine chose ${decision.look} • background blur skipped when depth/person mask was uncertain"
+                    }
+                }
             } catch (_: Exception) {
                 status = "Couldn't open this photo. Try another file."
             } finally {
@@ -293,7 +313,7 @@ private fun OtdslrEditor(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                if (showOriginal) "ORIGINAL" else selectedLook,
+                                if (showOriginal) "ORIGINAL" else "AUTO • ${analysis?.look ?: "AUTO"}",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
@@ -322,58 +342,38 @@ private fun OtdslrEditor(
             Text(status, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
 
             Spacer(Modifier.height(24.dp))
-            SectionHeading("CAMERA LOOK", "Choose your color character")
+            SectionHeading("AUTOMATIC AI DIRECTION", "OTDSLR analyzes every photo and chooses the look")
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = Panel
             ) {
-                Looks.forEach { look ->
-                    val selected = selectedLook == look
-                    Surface(
-                        onClick = {
-                            selectedLook = look
-                            val source = original
-                            if (source == null) {
-                                status = "Choose a photo first, then tap a camera look"
-                            } else {
-                                scope.launch {
-                                    isProcessing = true
-                                    status = "Enhancing locally • $look…"
-                                    try {
-                                        val editResult = withContext(Dispatchers.Default) {
-                                            LocalPhotoEditor.edit(source, look)
-                                        }
-                                        enhanced = editResult.bitmap
-                                        showOriginal = false
-                                        status = if (editResult.personBokehApplied) {
-                                            "AI person segmentation + $look color look applied"
-                                        } else {
-                                            "Color look applied • no confident person mask, so background blur was skipped"
-                                        }
-                                    } catch (_: OutOfMemoryError) {
-                                        status = "Photo is too large for this device"
-                                    } catch (_: Exception) {
-                                        status = "Local enhancement failed. Please try another photo."
-                                    } finally {
-                                        isProcessing = false
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !isProcessing,
-                        shape = RoundedCornerShape(13.dp),
-                        color = if (selected) Gold else Panel,
-                        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, PanelRaised)
-                    ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("AI CAMERA MATCH", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text(
-                            look,
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
-                            color = if (selected) Ink else Color(0xFFE2E0DC),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            if (analysis?.aiPowered == true) "GEMINI NANO"
+                            else if (analysis != null) "ON-DEVICE AI"
+                            else "AUTO",
+                            color = Muted,
+                            style = MaterialTheme.typography.labelSmall
                         )
                     }
+                    Text(
+                        analysis?.let { "${it.scene}  ·  ${it.look}" } ?: "Waiting for a photo",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        analysis?.reason ?: "Choose a photo. OTDSLR will inspect its subject, lighting, composition, and colors, then select the most suitable camera character automatically.",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
 
