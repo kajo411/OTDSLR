@@ -814,6 +814,7 @@ private fun OtdslrEditor(
                             progress = 0.96f
                             processingDetail = "Writing Full-Quality Jpeg To Pictures/OTDSLR"
                             try {
+                                status = if (savePhoto(result)) "Saved" else "Couldn't save"
                                 progress = if (status == "Saved") 1f else 0f
                                 processingDetail = if (status == "Saved") "Saved To Pictures/OTDSLR" else "Please Try Saving Again"
                             } catch (_: Exception) {
