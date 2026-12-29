@@ -39,12 +39,20 @@ object ImageEnhancer {
         val night = profile == "LEICA_NIGHT"
         val landscape = profile == "LEICA_LANDSCAPE"
         val monochrom = profile == "LEICA_MONOCHROM"
+        val digicam = profile.startsWith("DIGICAM_")
+        val digicamFlash = profile == "DIGICAM_FLASH"
+        val digicamY2k = profile == "DIGICAM_Y2K"
         onProgress(0.22f, "Measuring exposure and white balance")
         val stats = analyze(source)
         val sceneChroma = stats.averageChroma.coerceIn(0.02f, 0.65f)
         onProgress(0.34f, "Correcting exposure and color temperature")
         val exposureLimit = if (night) 1.36f else 1.28f
-        val exposureGain = 2.0.pow(stats.exposure.toDouble()).toFloat()
+        val exposureBias = when {
+            digicamFlash -> 1.035f
+            digicamY2k -> 1.015f
+            else -> 1f
+        }
+        val exposureGain = (2.0.pow(stats.exposure.toDouble()).toFloat() * exposureBias)
             .coerceIn(0.78f, exposureLimit)
 
         // One profile per image: avoid stacking unrelated camera looks.
@@ -53,6 +61,9 @@ object ImageEnhancer {
             night -> 1.028f
             landscape -> 1.038f
             monochrom -> 1.035f
+            digicamFlash -> 1.075f
+            digicamY2k -> 1.045f
+            digicam -> 1.055f
             else -> 1.030f
         }
         // Adaptive preset strength: restrained when the source is already vivid,
@@ -62,6 +73,9 @@ object ImageEnhancer {
             portrait -> 1.015f
             landscape -> 1.045f
             night -> 1.015f
+            digicamFlash -> 1.055f
+            digicamY2k -> 1.115f
+            digicam -> 1.075f
             else -> 1.025f
         }
         val saturation = if (monochrom) 0f else
@@ -71,6 +85,9 @@ object ImageEnhancer {
             night -> 0.012f
             landscape -> 0.006f
             monochrom -> 0.008f
+            digicamFlash -> 0.002f
+            digicamY2k -> 0.010f
+            digicam -> 0.004f
             else -> 0.007f
         }
         val highlightRollOff = when {
@@ -78,6 +95,9 @@ object ImageEnhancer {
             night -> 0.075f
             landscape -> 0.055f
             monochrom -> 0.050f
+            digicamFlash -> 0.028f
+            digicamY2k -> 0.060f
+            digicam -> 0.042f
             else -> 0.050f
         }
         val warmth = when {
@@ -85,6 +105,9 @@ object ImageEnhancer {
             night -> 0.0002f
             landscape -> 0.00015f
             monochrom -> 0f
+            digicamFlash -> 0.00010f
+            digicamY2k -> 0.00075f
+            digicam -> 0.00035f
             else -> 0.00025f
         }
 
@@ -112,6 +135,9 @@ object ImageEnhancer {
         }
         val profileStage = when (profile) {
             "LEICA_PORTRAIT" -> "Applying Leica portrait color profile"
+            "DIGICAM_CCD" -> "Applying CCD digicam color response"
+            "DIGICAM_FLASH" -> "Applying direct-flash digicam look"
+            "DIGICAM_Y2K" -> "Applying Y2K digicam color grade"
             "LEICA_LANDSCAPE" -> "Applying Leica landscape color profile"
             "LEICA_NIGHT" -> "Applying Leica night tonal profile"
             "LEICA_MONOCHROM" -> "Applying Leica monochrom tonal profile"
@@ -156,11 +182,20 @@ object ImageEnhancer {
                 val gradeHighlightWeight = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
                 val warmHighlight = when {
                     portrait -> 0.38f
+                    digicamY2k -> 0.68f
+                    digicamFlash -> 0.12f
+                    digicam -> 0.32f
                     night -> 0.12f
                     landscape -> 0.18f
                     else -> 0.20f
                 } * gradeHighlightWeight
-                val coolShadow = if (night) 0.22f else if (landscape) 0.08f else 0.025f
+                val coolShadow = when {
+                    night -> 0.22f
+                    landscape -> 0.08f
+                    digicamY2k -> 0.12f
+                    digicam -> 0.055f
+                    else -> 0.025f
+                }
                 r = (r + warmth * 255f + warmHighlight - coolShadow * gradeShadowWeight * 0.25f)
                     .roundToInt().coerceIn(0, 255)
                 g = (g + warmHighlight * 0.10f).roundToInt().coerceIn(0, 255)
@@ -174,7 +209,12 @@ object ImageEnhancer {
                 if (brightLuma > 172) {
                     val t = ((brightLuma - 172f) / 83f).coerceIn(0f, 1f)
                     val shoulder = t * t * (3f - 2f * t)
-                    val reduction = shoulder * if (night) 25f else 20f
+                    val reduction = shoulder * when {
+                        digicamFlash -> 15f
+                        digicam -> 18f
+                        night -> 25f
+                        else -> 20f
+                    }
                     val compressed = (brightLuma - reduction).coerceAtLeast(1f)
                     val scale = (compressed / brightLuma.coerceAtLeast(1)).coerceIn(0.76f, 1f)
                     r = (r * scale).roundToInt().coerceIn(0, 255)
