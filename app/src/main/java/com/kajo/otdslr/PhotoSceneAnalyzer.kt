@@ -2,7 +2,11 @@ package com.kajo.otdslr
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import kotlin.math.max
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 data class SceneDecision(
     val scene: String,
@@ -14,11 +18,13 @@ data class SceneDecision(
 )
 
 /**
- * Fast, deterministic scene summary. OTDSLR now uses one consistent
- * Leica-inspired rendering; no remote service, model startup, or labeler wait.
+ * Lightweight on-device scene routing.
+ * ML Kit is used only to decide whether a people/portrait grade is appropriate;
+ * all pixel editing remains local and deterministic.
  */
 object PhotoSceneAnalyzer {
     suspend fun analyze(bitmap: Bitmap): SceneDecision {
+        val isPortrait = detectPeople(bitmap)
         val sampleW = minOf(96, bitmap.width)
         val sampleH = minOf(96, bitmap.height)
         val sample = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
@@ -33,18 +39,65 @@ object PhotoSceneAnalyzer {
         }
         if (sample !== bitmap) sample.recycle()
         val average = luminance / (sampleW * sampleH).coerceAtLeast(1)
-        val scene = when {
-            average < 0.24 -> "Low-light scene"
-            average > 0.78 -> "Bright scene"
-            else -> "Natural-light scene"
+        val light = when {
+            average < 0.24 -> "Low-light"
+            average > 0.78 -> "Bright"
+            else -> "Natural-light"
         }
-        return SceneDecision(
-            scene = scene,
-            look = "LEICA",
-            reason = "Automatic exposure and tonal balance with a restrained Leica-inspired color grade.",
-            aiPowered = false,
-            prompt = "Leica-inspired natural photographic grading",
-            engine = "LOCAL AUTO"
-        )
+
+        return if (isPortrait) {
+            SceneDecision(
+                scene = "$light portrait",
+                look = "LEICA_PORTRAIT",
+                reason = "Portrait tonal profile with restrained Leica-inspired color.",
+                aiPowered = true,
+                prompt = "Portrait profile: natural skin color, controlled highlights, gentle contrast, Leica-inspired rendering.",
+                engine = "ON-DEVICE ML"
+            )
+        } else {
+            SceneDecision(
+                scene = "$light scene",
+                look = "LEICA",
+                reason = "Balanced tonal correction with a restrained Leica-inspired color grade.",
+                aiPowered = true,
+                prompt = "Natural photo profile with balanced light, tone and Leica-inspired color.",
+                engine = "ON-DEVICE ML"
+            )
+        }
     }
+
+    private suspend fun detectPeople(bitmap: Bitmap): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            val maxSide = 512
+            val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
+            val sample = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else bitmap
+
+            val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+            val task = labeler.process(InputImage.fromBitmap(sample, 0))
+            task.addOnSuccessListener { labels ->
+                val found = labels.any { label ->
+                    label.text.equals("Person", ignoreCase = true) ||
+                        label.text.equals("Face", ignoreCase = true) ||
+                        label.text.equals("Human", ignoreCase = true)
+                }
+                if (sample !== bitmap) sample.recycle()
+                labeler.close()
+                if (continuation.isActive) continuation.resume(found)
+            }.addOnFailureListener {
+                if (sample !== bitmap) sample.recycle()
+                labeler.close()
+                if (continuation.isActive) continuation.resume(false)
+            }
+            continuation.invokeOnCancellation {
+                if (sample !== bitmap) sample.recycle()
+                labeler.close()
+            }
+        }
 }
