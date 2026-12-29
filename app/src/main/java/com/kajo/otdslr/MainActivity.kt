@@ -482,13 +482,6 @@ private fun OtdslrEditor(
                 if (source != null && result != null) {
                     BoxWithConstraints(
                         Modifier.fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = zoom; scaleY = zoom
-                                translationX = panX; translationY = panY
-                            }
-                            // Main-card tap opens fullscreen; gestures are intentionally
-                            // reserved for the fullscreen preview to avoid accidental zoom.
-                        
                     ) {
                         Image(
                             bitmap = result.asImageBitmap(),
@@ -929,7 +922,12 @@ private fun OtdslrEditor(
         }
 
         if (showPreview && original != null) {
-            Dialog(onDismissRequest = { showPreview = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Dialog(onDismissRequest = {
+                showPreview = false
+                zoom = 1f
+                panX = 0f
+                panY = 0f
+            }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
                 val sourcePhoto = original
                 val editedPhoto = enhanced
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF228303B), Color(0xF20A0B0D)))).statusBarsPadding().navigationBarsPadding().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
