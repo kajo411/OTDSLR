@@ -11,14 +11,9 @@ import android.graphics.Bitmap
 object LocalPhotoEditor {
     fun edit(source: Bitmap, look: String): Bitmap {
         val result = ImageEnhancer.enhance(source, look)
-        try {
-            // ML Kit runs locally. The segmenter declines uncertain masks so
-            // landscapes and photos without a clear person stay unblurred.
-            PortraitBokeh.applyInPlace(result, strength = 0.38f)
-            return result
-        } catch (error: Throwable) {
-            if (!result.isRecycled) result.recycle()
-            throw error
-        }
+        // Segmentation is an optional enhancement: if the local model is not
+        // ready or cannot confidently detect a person, keep the color edit.
+        runCatching { PortraitBokeh.applyInPlace(result, strength = 0.38f) }
+        return result
     }
 }
