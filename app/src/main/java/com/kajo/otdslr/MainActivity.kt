@@ -417,6 +417,13 @@ private fun OtdslrEditor(
     var digicamMode by remember { mutableStateOf(false) }
     var digicamStyle by remember { mutableStateOf("CCD") }
     var selectedMainTab by remember { mutableStateOf("Edit") }
+    var showLiquidIntro by remember { mutableStateOf(true) }
+    val introProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        introProgress.animateTo(1f, tween(durationMillis = 1250, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        delay(180)
+        showLiquidIntro = false
+    }
     val scope = rememberCoroutineScope()
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
@@ -1014,6 +1021,82 @@ private fun OtdslrEditor(
         }
         GlassMainTabBar(selectedMainTab, { selectedMainTab = it },
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 12.dp))
+
+        if (showLiquidIntro) {
+            val introMotion = rememberInfiniteTransition(label = "intro-liquid-motion")
+            val lightSweep by introMotion.animateFloat(
+                initialValue = -0.65f,
+                targetValue = 1.65f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1900, easing = LinearEasing),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+                ),
+                label = "intro-light-sweep"
+            )
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        alpha = 1f - introProgress.value
+                        scaleX = 1f + introProgress.value * 0.10f
+                        scaleY = 1f + introProgress.value * 0.10f
+                    }
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0xFF354354), Color(0xFF151C26), Ink),
+                            radius = 1250f
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.075f),
+                                Color(0xFF9BC9F4).copy(alpha = 0.10f),
+                                Color.Transparent
+                            ),
+                            start = Offset(lightSweep * 950f, 0f),
+                            end = Offset(lightSweep * 950f + 520f, 1450f)
+                        )
+                    )
+                )
+                GlassPanel(
+                    modifier = Modifier
+                        .padding(horizontal = 42.dp)
+                        .fillMaxWidth()
+                        .height(154.dp)
+                        .graphicsLayer {
+                            val reveal = introProgress.value
+                            scaleX = 0.78f + reveal * 0.22f
+                            scaleY = 0.82f + reveal * 0.18f
+                            alpha = (1f - reveal * 0.18f).coerceIn(0f, 1f)
+                        },
+                    shape = RoundedCornerShape(34.dp)
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            "OTDSLR",
+                            color = Color.White,
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 4.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Natural light. Camera character.",
+                            color = Color.White.copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
+        }
         }
 
         if (showPreview && original != null) {
