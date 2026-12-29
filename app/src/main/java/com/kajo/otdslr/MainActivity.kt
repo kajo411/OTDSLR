@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private val debugLines = mutableListOf<String>()
     private val debugLock = Any()
     private var debugLogFile: File? = null
+    private var publicDebugLogUri: Uri? = null
 
     private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) {
@@ -358,9 +359,35 @@ class MainActivity : ComponentActivity() {
                 if (!file.renameTo(previous)) file.writeText("")
             }
             debugLogFile = file
-            logDebug("DEBUG_STORAGE", "Persistent log initialized: ${file.name}; previous session retained when present")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                publicDebugLogUri = findOrCreatePublicDebugLog()
+            }
+            logDebug("DEBUG_STORAGE", "Persistent log initialized: app-private backup plus Downloads/OTDSLR/otdslr-debug.log")
         } catch (error: Exception) {
             android.util.Log.e("OTDSLR-Debug", "Debug storage initialization failed", error)
+        }
+    }
+
+    private fun findOrCreatePublicDebugLog(): Uri? {
+        return try {
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val projection = arrayOf(MediaStore.Downloads._ID)
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?"
+            val args = arrayOf("otdslr-debug.log", "Download/OTDSLR/")
+            val existing = contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
+                if (cursor.moveToFirst()) Uri.withAppendedPath(collection, cursor.getLong(0).toString()) else null
+            }
+            existing ?: run {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "otdslr-debug.log")
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "Download/OTDSLR/")
+                }
+                contentResolver.insert(collection, values)
+            }
+        } catch (error: Exception) {
+            android.util.Log.e("OTDSLR-Debug", "Could not create visible Downloads log", error)
+            null
         }
     }
 
@@ -373,6 +400,12 @@ class MainActivity : ComponentActivity() {
             try {
                 debugLogFile?.let { file ->
                     FileOutputStream(file, true).use { stream ->
+                        stream.write((line + "\n").toByteArray(StandardCharsets.UTF_8))
+                        stream.flush()
+                    }
+                }
+                publicDebugLogUri?.let { uri ->
+                    contentResolver.openOutputStream(uri, "wa")?.use { stream ->
                         stream.write((line + "\n").toByteArray(StandardCharsets.UTF_8))
                         stream.flush()
                     }
@@ -395,7 +428,7 @@ class MainActivity : ComponentActivity() {
             "Unable to read persistent log: ${error.javaClass.simpleName}: ${error.message}\n"
         }
         val previous = debugLogFile?.parentFile?.let { File(it, "otdslr-debug.previous.log") }
-        "OTDSLR DEBUG LOG\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nStorage: app-internal files/debug/otdslr-debug.log\n\n" +
+        "OTDSLR DEBUG LOG\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nStorage: Downloads/OTDSLR/otdslr-debug.log (plus app-private backup)\n\n" +
             (if (previous?.exists() == true) "----- PREVIOUS LOG (ROTATED) -----\n${previous.readText(StandardCharsets.UTF_8)}\n" else "") +
             (persisted ?: debugLines.joinToString("\n"))
     }
