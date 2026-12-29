@@ -7,30 +7,41 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 
 /**
- * Fast local tone pass used by the first OTDSLR milestone.
- * It deliberately avoids fake depth blur and synthetic facial detail.
+ * Lightweight camera-inspired color rendering.
+ * These are creative looks, not official camera color profiles.
  */
 object ImageEnhancer {
+    private data class Profile(
+        val saturation: Float,
+        val contrast: Float,
+        val red: Float,
+        val green: Float,
+        val blue: Float,
+        val redOffset: Float,
+        val greenOffset: Float,
+        val blueOffset: Float
+    )
+
     fun enhance(source: Bitmap, look: String): Bitmap {
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val (saturation, contrast, warmth) = when (look) {
-            "SONY" -> Triple(1.045f, 1.045f, 0.5f)
-            "CANON" -> Triple(1.075f, 1.035f, 2.0f)
-            "LEICA" -> Triple(0.99f, 1.075f, 1.5f)
-            "FUJIFILM" -> Triple(1.065f, 1.05f, 2.5f)
-            else -> Triple(1.035f, 1.05f, 1.0f)
+        val profile = when (look) {
+            "SONY" -> Profile(1.12f, 1.10f, 1.015f, 1.005f, 1.035f, -1f, 0f, 2.5f)
+            "CANON" -> Profile(1.20f, 1.075f, 1.045f, 1.005f, 0.965f, 3.5f, 1.2f, -2f)
+            "LEICA" -> Profile(0.92f, 1.19f, 1.045f, 1.015f, 0.975f, 2f, 0.5f, -1.5f)
+            "FUJIFILM" -> Profile(1.15f, 1.12f, 1.025f, 1.015f, 0.985f, 2f, 1.5f, -1f)
+            else -> Profile(1.08f, 1.085f, 1.015f, 1.005f, 0.99f, 1f, 0.5f, -0.5f)
         }
-        val saturationMatrix = ColorMatrix().apply { setSaturation(saturation) }
-        val offset = 128f * (1f - contrast)
-        val toneMatrix = ColorMatrix(floatArrayOf(
-            contrast, 0f, 0f, 0f, offset + warmth,
-            0f, contrast, 0f, 0f, offset,
-            0f, 0f, contrast, 0f, offset - warmth,
+        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val saturation = ColorMatrix().apply { setSaturation(profile.saturation) }
+        val offset = 128f * (1f - profile.contrast)
+        val tone = ColorMatrix(floatArrayOf(
+            profile.red * profile.contrast, 0f, 0f, 0f, offset + profile.redOffset,
+            0f, profile.green * profile.contrast, 0f, 0f, offset + profile.greenOffset,
+            0f, 0f, profile.blue * profile.contrast, 0f, offset + profile.blueOffset,
             0f, 0f, 0f, 1f, 0f
         ))
-        saturationMatrix.postConcat(toneMatrix)
+        saturation.postConcat(tone)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(saturationMatrix)
+            colorFilter = ColorMatrixColorFilter(saturation)
         }
         Canvas(output).drawBitmap(source, 0f, 0f, paint)
         return output
