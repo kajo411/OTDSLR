@@ -204,6 +204,7 @@ function App() {
   const [falloff, setFalloff] = useState(54);
   const [ambient, setAmbient] = useState(35);
   const [intelligenceColor, setIntelligenceColor] = useState("");
+  const [intelligenceColorPreviewMode, setIntelligenceColorPreviewMode] = useState("");
   const timer = useRef(null);
   const touch = useRef(null);
   const pageSwipe = useRef(null);
@@ -293,7 +294,7 @@ function App() {
       onBusy: data => { const active = !!(data && data.busy); setBusy(active); if (active) { setProgress(value => Math.max(value, 0.02)); setProgressText(value => value === "Complete" ? "Preparing photo" : value); } },
       onPhotoSelected: data => {
         if (!data || !data.dataUrl) return;
-        if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current); relightFrame.current = null; relightValue.current = 0; setOriginal(data.dataUrl); setEditResult(""); setIntelligenceColor(""); setAppliedLook(""); setExportInfo(null); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
+        if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current); relightFrame.current = null; relightValue.current = 0; setOriginal(data.dataUrl); setEditResult(""); setIntelligenceColor(""); setIntelligenceColorPreviewMode(""); setAppliedLook(""); setExportInfo(null); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
         setRelightAnalyzed(false); setRelightAnalyzing(false); setRelightMask(""); setRelightMaskApplied(false);
         setProgress(0); setZoom(1); notify("Photo loaded");
         log("PHOTO", "Preview received " + data.width + "x" + data.height);
@@ -310,7 +311,7 @@ function App() {
         setSaved(false); if (!data || data.look !== "Dynamic Relight") notify("Your camera look is ready");
         log("PROCESS", "Edited preview received: " + (data && data.look || "unknown"));
       },
-      onIntelligenceColorApplied: data => { if (data && data.dataUrl) { setEditResult(data.dataUrl); setIntelligenceColor(data.mode || ""); setShowOriginal(false); setSaved(false); setExportInfo(null); } },
+      onIntelligenceColorApplied: data => { if (data && data.dataUrl) { setEditResult(data.dataUrl); setIntelligenceColor(data.mode || ""); setIntelligenceColorPreviewMode(""); setShowOriginal(false); setSaved(false); setExportInfo(null); } },
       onExportInfo: data => { if (data) setExportInfo(data); },
       onRelightApplied: data => { if (data && data.dataUrl) { setRelightResult(data.dataUrl); setExportInfo(null); setResultMode("Relight"); setShowOriginal(false); setRelightAnalyzed(true); setRelightAnalyzing(false); setRelight(Number(data.strength || 0) * 100); setRelightMask(""); setRelightMaskApplied(true); setSaved(false); notify(data.changed === false ? "The lighting is already balanced" : "Relight applied"); } log("RELIGHT", "Independent relight result received"); },
       onProgress: data => { setProgress(Math.max(0, Math.min(1, Number(data && data.progress) || 0))); setProgressText(data && data.detail || "Processing"); },
@@ -382,10 +383,11 @@ function App() {
   function applyIntelligenceColor(mode) {
     if (!hasPhoto || !editResult || busy) return;
     setIntelligenceColor(mode);
+    setIntelligenceColorPreviewMode(mode);
     setShowOriginal(false);
     setSaved(false);
     log("INTELLIGENCE_COLOR", "Apply requested; mode=" + mode);
-    if (!native("applyIntelligenceColor", mode)) setIntelligenceColor("");
+    if (!native("applyIntelligenceColor", mode)) { setIntelligenceColor(""); setIntelligenceColorPreviewMode(""); }
   }
   function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed for " + resultMode); native("savePhoto", resultMode === "Relight" ? "relight" : "edit"); } }
   function queueRelightPreview(value = relightValue.current, previewOnly = true) {
@@ -444,7 +446,7 @@ function App() {
     setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
     setDebugOpen(true);
   }
-  function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setIntelligenceColor(""); setEditResult(""); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
+  function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setIntelligenceColor(""); setIntelligenceColorPreviewMode(""); setEditResult(""); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
   function selectLook(value) { cancelRelightPreview(); setLook(value); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0;  setEditResult(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
@@ -471,7 +473,7 @@ function App() {
       {tab === "Edit" && <section className="edit-view">
         <div className="intro-row"><div><p className="eyebrow">ONE-TAP PHOTO STUDIO</p><h1>Give every photo<br/><em>a camera's touch.</em></h1></div><div className="version-mark">01 <span>/ 04</span></div></div>
         <div className={"preview-frame edit-preview relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")} onTouchStart={touchStart} onTouchMove={touchMove}>
-          {(currentImage) ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
+          {(currentImage) ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")", filter: intelligenceColorPreviewMode === "Natural" ? "saturate(1.06) contrast(1.01)" : intelligenceColorPreviewMode === "Vivid" ? "saturate(1.34) contrast(1.06)" : intelligenceColorPreviewMode === "Vibrant" ? "saturate(1.2) contrast(1.03)" : intelligenceColorPreviewMode === "Monochrome" ? "grayscale(1) contrast(1.06)" : "none", transition: "filter 90ms linear" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
             <AppButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></AppButton>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{editResult && !showOriginal ? "EDITED PREVIEW" : "ORIGINAL PHOTO"}</span><AppButton className="preview-action" onClick={() => setZoom(1)}>RESET</AppButton></div>}
           {hasPhoto && editResult && <div className="preview-compare" role="group" aria-label="Compare original and edited photo"><AppButton className={"compare-segment " + (showOriginal ? "active" : "")} aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>BEFORE</AppButton><AppButton className={"compare-segment " + (!showOriginal ? "active" : "")} aria-pressed={!showOriginal} onClick={() => setShowOriginal(false)}>AFTER</AppButton></div>}
