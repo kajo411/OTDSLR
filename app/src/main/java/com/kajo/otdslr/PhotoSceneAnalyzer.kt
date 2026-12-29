@@ -18,55 +18,91 @@ data class SceneDecision(
 )
 
 /**
- * Lightweight on-device scene routing.
- * ML Kit is used only to decide whether a people/portrait grade is appropriate;
- * all pixel editing remains local and deterministic.
+ * On-device scene routing. ML Kit labels guide profile selection; luminance
+ * and chroma sampling distinguish low-light and monochrome source photos.
+ * Pixel rendering remains local and deterministic.
  */
 object PhotoSceneAnalyzer {
+    private data class Signals(
+        val labels: Set<String>,
+        val averageLuminance: Float,
+        val averageChroma: Float
+    )
+
     suspend fun analyze(bitmap: Bitmap): SceneDecision {
-        val isPortrait = detectPeople(bitmap)
+        val signals = analyzeSignals(bitmap)
+        val labels = signals.labels
+        val lowLight = signals.averageLuminance < 0.24f
+        val mostlyMonochrome = signals.averageChroma < 0.045f
+        val portrait = labels.any { it in setOf("person", "face", "human", "people") }
+        val landscape = labels.any {
+            it in setOf(
+                "landscape", "mountain", "mountains", "sky", "nature",
+                "plant", "tree", "forest", "water", "beach", "outdoor",
+                "building", "architecture"
+            )
+        }
+
+        val look = when {
+            mostlyMonochrome -> "LEICA_MONOCHROM"
+            portrait -> "LEICA_PORTRAIT"
+            lowLight -> "LEICA_NIGHT"
+            landscape -> "LEICA_LANDSCAPE"
+            else -> "LEICA_NATURAL"
+        }
+        val profileDescription = when (look) {
+            "LEICA_MONOCHROM" -> "Monochrom tonal rendering for an already monochrome photo."
+            "LEICA_PORTRAIT" -> "Portrait rendering with restrained contrast and natural skin color."
+            "LEICA_NIGHT" -> "Low-light tonal rendering with careful highlight handling."
+            "LEICA_LANDSCAPE" -> "Landscape rendering with balanced color and tonal separation."
+            else -> "Natural rendering with balanced exposure, white balance and color."
+        }
+        val sceneLight = when {
+            lowLight -> "Low-light"
+            signals.averageLuminance > 0.78f -> "Bright"
+            else -> "Natural-light"
+        }
+        val sceneType = when {
+            mostlyMonochrome -> "monochrome photo"
+            portrait -> "portrait"
+            landscape -> "landscape or outdoor scene"
+            else -> "general scene"
+        }
+
+        return SceneDecision(
+            scene = "$sceneLight $sceneType",
+            look = look,
+            reason = profileDescription,
+            aiPowered = true,
+            prompt = "$profileDescription Apply one profile only; preserve the original scene and subject.",
+            engine = "ON-DEVICE ML"
+        )
+    }
+
+    private suspend fun analyzeSignals(bitmap: Bitmap): Signals {
+        val labels = detectLabels(bitmap)
         val sampleW = minOf(96, bitmap.width)
         val sampleH = minOf(96, bitmap.height)
         val sample = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
         var luminance = 0.0
+        var chroma = 0.0
         val row = IntArray(sampleW)
         for (y in 0 until sampleH) {
             sample.getPixels(row, 0, sampleW, 0, y, sampleW, 1)
             for (pixel in row) {
-                luminance += (0.2126 * Color.red(pixel) +
-                    0.7152 * Color.green(pixel) + 0.0722 * Color.blue(pixel)) / 255.0
+                val r = Color.red(pixel).toFloat() / 255f
+                val g = Color.green(pixel).toFloat() / 255f
+                val b = Color.blue(pixel).toFloat() / 255f
+                luminance += 0.2126 * r + 0.7152 * g + 0.0722 * b
+                chroma += maxOf(r, g, b) - minOf(r, g, b)
             }
         }
-        if (sample !== bitmap) sample.recycle()
-        val average = luminance / (sampleW * sampleH).coerceAtLeast(1)
-        val light = when {
-            average < 0.24 -> "Low-light"
-            average > 0.78 -> "Bright"
-            else -> "Natural-light"
-        }
-
-        return if (isPortrait) {
-            SceneDecision(
-                scene = "$light portrait",
-                look = "LEICA_PORTRAIT",
-                reason = "Portrait tonal profile with restrained Leica-inspired color.",
-                aiPowered = true,
-                prompt = "Portrait profile: natural skin color, controlled highlights, gentle contrast, Leica-inspired rendering.",
-                engine = "ON-DEVICE ML"
-            )
-        } else {
-            SceneDecision(
-                scene = "$light scene",
-                look = "LEICA",
-                reason = "Balanced tonal correction with a restrained Leica-inspired color grade.",
-                aiPowered = true,
-                prompt = "Natural photo profile with balanced light, tone and Leica-inspired color.",
-                engine = "ON-DEVICE ML"
-            )
-        }
+        sample.recycle()
+        val count = (sampleW * sampleH).coerceAtLeast(1)
+        return Signals(labels, (luminance / count).toFloat(), (chroma / count).toFloat())
     }
 
-    private suspend fun detectPeople(bitmap: Bitmap): Boolean =
+    private suspend fun detectLabels(bitmap: Bitmap): Set<String> =
         suspendCancellableCoroutine { continuation ->
             val maxSide = 512
             val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
@@ -80,21 +116,18 @@ object PhotoSceneAnalyzer {
             } else bitmap
 
             val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
-            val task = labeler.process(InputImage.fromBitmap(sample, 0))
-            task.addOnSuccessListener { labels ->
-                val found = labels.any { label ->
-                    label.text.equals("Person", ignoreCase = true) ||
-                        label.text.equals("Face", ignoreCase = true) ||
-                        label.text.equals("Human", ignoreCase = true)
+            labeler.process(InputImage.fromBitmap(sample, 0))
+                .addOnSuccessListener { results ->
+                    val found = results.map { it.text.lowercase() }.toSet()
+                    if (sample !== bitmap) sample.recycle()
+                    labeler.close()
+                    if (continuation.isActive) continuation.resume(found)
                 }
-                if (sample !== bitmap) sample.recycle()
-                labeler.close()
-                if (continuation.isActive) continuation.resume(found)
-            }.addOnFailureListener {
-                if (sample !== bitmap) sample.recycle()
-                labeler.close()
-                if (continuation.isActive) continuation.resume(false)
-            }
+                .addOnFailureListener {
+                    if (sample !== bitmap) sample.recycle()
+                    labeler.close()
+                    if (continuation.isActive) continuation.resume(emptySet())
+                }
             continuation.invokeOnCancellation {
                 if (sample !== bitmap) sample.recycle()
                 labeler.close()
