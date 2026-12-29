@@ -385,8 +385,8 @@ function App() {
           {relightAnalyzing && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Reading the light</b><small>Balancing subject and environment…</small></div>}
         </div>
         <section className="relight-analysis-card auto-relight-card" data-glass-host><GlassLayer material="clear" swell={false} pull={false}/>
-          <div className="relight-mode-picker" role="group" aria-label="Relight strength">
-            {[["Soft", "Gentle, subtle fill"], ["Realistic", "Balanced DSLR-style flash"], ["Strong", "More noticeable subject lift"]].map(([mode, description]) => <GlassButton key={mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing} aria-label={mode + ": " + description}><b>{mode}</b><small>{description}</small></GlassButton>)}
+          <div className="relight-mode-picker" data-glass-host role="tablist" aria-label="Relight strength"><GlassLens value={relightMode} orientation="horizontal"/>
+            {[["Soft", "Gentle, subtle fill"], ["Realistic", "Balanced DSLR-style flash"], ["Strong", "More noticeable subject lift"]].map(([mode, description]) => <GlassButton key={mode} role="tab" aria-selected={relightMode === mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing} aria-label={mode + ": " + description}><b>{mode}</b><small>{description}</small></GlassButton>)}
           </div>
           <div className="analysis-copy"><span className={"analysis-indicator " + (relightAnalyzing ? "working" : relightAnalyzed ? "complete" : "")}><i/></span>
             <div><b>{relightAnalyzing ? "Creating natural fill light…" : relightAnalyzed && relightResult ? "AI Relight applied" : "One-tap AI Relight"}</b>
