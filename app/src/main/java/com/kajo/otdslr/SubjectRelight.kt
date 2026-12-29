@@ -31,7 +31,12 @@ object SubjectRelight {
         val averageLuma: Float,
         val shadowRatio: Float,
         val highlightRatio: Float,
-        val verticalLightBias: Float
+        val verticalLightBias: Float,
+        val subjectLuma: Float,
+        val backgroundLuma: Float,
+        val localLuma: FloatArray,
+        val gridWidth: Int,
+        val gridHeight: Int
     )
 
     /**
@@ -44,7 +49,7 @@ object SubjectRelight {
         }
         if (!cached) {
             val detected = detectPerson(source)
-            val scene = analyzeScene(source)
+            val scene = analyzeScene(source, detected)
             synchronized(cacheLock) {
                 cachedSource = WeakReference(source)
                 cachedMask = detected
@@ -53,8 +58,8 @@ object SubjectRelight {
         }
     }
 
-    private suspend fun analyzeScene(source: Bitmap): SceneProfile {
-        val scale = minOf(1f, 96f / maxOf(source.width, source.height))
+    private suspend fun analyzeScene(source: Bitmap, mask: MaskData?): SceneProfile {
+        val scale = minOf(1f, 192f / maxOf(source.width, source.height))
         val sample = if (scale < 1f) Bitmap.createScaledBitmap(
             source,
             (source.width * scale).roundToInt().coerceAtLeast(1),
@@ -62,10 +67,22 @@ object SubjectRelight {
             true
         ) else source
         try {
+            // A low-resolution luminance grid lets the renderer react to local
+            // shadow/highlight regions instead of applying one global exposure.
+            val gridW = 12
+            val gridH = 12
+            val sums = FloatArray(gridW * gridH)
+            val counts = IntArray(gridW * gridH)
+            val subjectSums = FloatArray(gridW * gridH)
+            val subjectWeights = FloatArray(gridW * gridH)
             val row = IntArray(sample.width)
             var total = 0f
             var shadows = 0
             var highlights = 0
+            var subjectTotal = 0f
+            var subjectCount = 0f
+            var backgroundTotal = 0f
+            var backgroundCount = 0f
             var top = 0f
             var bottom = 0f
             var topCount = 0
@@ -73,24 +90,64 @@ object SubjectRelight {
             for (y in 0 until sample.height) {
                 currentCoroutineContext().ensureActive()
                 sample.getPixels(row, 0, sample.width, 0, y, sample.width, 1)
-                for (pixel in row) {
+                val gy = (y * gridH / sample.height).coerceIn(0, gridH - 1)
+                for (x in row.indices) {
+                    val pixel = row[x]
                     val luma = (0.2126f * Color.red(pixel) + 0.7152f * Color.green(pixel) +
                         0.0722f * Color.blue(pixel)) / 255f
+                    val gx = (x * gridW / sample.width).coerceIn(0, gridW - 1)
+                    val cell = gy * gridW + gx
                     total += luma
+                    sums[cell] += luma
+                    counts[cell]++
                     if (luma < 0.22f) shadows++
                     if (luma > 0.84f) highlights++
                     if (y < sample.height / 2) { top += luma; topCount++ }
                     else { bottom += luma; bottomCount++ }
+
+                    val maskWeight = if (mask != null) {
+                        val mx = (x.toFloat() / (sample.width - 1).coerceAtLeast(1) * (mask.width - 1))
+                            .roundToInt().coerceIn(0, mask.width - 1)
+                        val my = (y.toFloat() / (sample.height - 1).coerceAtLeast(1) * (mask.height - 1))
+                            .roundToInt().coerceIn(0, mask.height - 1)
+                        mask.values[my * mask.width + mx].coerceIn(0f, 1f)
+                    } else 0f
+                    if (maskWeight > 0.35f) {
+                        subjectTotal += luma * maskWeight
+                        subjectCount += maskWeight
+                        subjectSums[cell] += luma * maskWeight
+                        subjectWeights[cell] += maskWeight
+                    } else {
+                        backgroundTotal += luma
+                        backgroundCount++
+                    }
                 }
             }
             val count = (sample.width * sample.height).coerceAtLeast(1)
-            val topMean = top / topCount.coerceAtLeast(1)
-            val bottomMean = bottom / bottomCount.coerceAtLeast(1)
+            val local = FloatArray(gridW * gridH) { i ->
+                if (counts[i] > 0) sums[i] / counts[i] else total / count
+            }
+            // Keep subject-vs-background exposure as a robust backlight signal.
+            val subjectMean = if (subjectCount > 1f) subjectTotal / subjectCount else total / count
+            val backgroundMean = if (backgroundCount > 1f) backgroundTotal / backgroundCount else total / count
+            // Where a tile contains a person, blend its local average toward the
+            // subject's own luminance so the flash is not fooled by a bright sky.
+            for (i in local.indices) {
+                if (subjectWeights[i] > 0.5f) {
+                    val personMean = subjectSums[i] / subjectWeights[i]
+                    local[i] = local[i] * 0.35f + personMean * 0.65f
+                }
+            }
             return SceneProfile(
                 averageLuma = total / count,
                 shadowRatio = shadows.toFloat() / count,
                 highlightRatio = highlights.toFloat() / count,
-                verticalLightBias = topMean - bottomMean
+                verticalLightBias = top / topCount.coerceAtLeast(1) - bottom / bottomCount.coerceAtLeast(1),
+                subjectLuma = subjectMean,
+                backgroundLuma = backgroundMean,
+                localLuma = local,
+                gridWidth = gridW,
+                gridHeight = gridH
             )
         } finally {
             if (sample !== source && !sample.isRecycled) sample.recycle()
@@ -117,7 +174,7 @@ object SubjectRelight {
             if (cachedSource.get() === source) cachedMask to cachedScene else null to null
         }
         val mask = cached.first
-        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f)
+        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0.5f, 0.5f, FloatArray(1) { 0.5f }, 1, 1)
         val maskWidth = mask?.width ?: 0
         val maskHeight = mask?.height ?: 0
         var subjectX = 0.5f
@@ -192,10 +249,26 @@ object SubjectRelight {
                 val dx = (normalizedX[x] - subjectX) / 0.62f
                 val dy = (ny - subjectY) / 0.82f
                 val radial = exp(-1.05f * (dx * dx + dy * dy)).coerceIn(0f, 1f)
-                // Scene-aware flash: prioritize the segmented person and keep
-                // the ambient background close to its original exposure.
-                val sceneFill = (0.30f + (0.52f - scene.averageLuma).coerceIn(-0.18f, 0.38f) * 0.48f)
-                    .coerceIn(0.20f, 0.52f)
+                // Bilinear lookup of the cached scene-luminance grid. This
+                // adapts each region independently and avoids lifting already
+                // bright windows/sky just because the subject is underexposed.
+                val gx = normalizedX[x] * (scene.gridWidth - 1)
+                val gy = ny * (scene.gridHeight - 1)
+                val gx0 = floor(gx).toInt().coerceIn(0, scene.gridWidth - 1)
+                val gy0 = floor(gy).toInt().coerceIn(0, scene.gridHeight - 1)
+                val gx1 = (gx0 + 1).coerceAtMost(scene.gridWidth - 1)
+                val gy1 = (gy0 + 1).coerceAtMost(scene.gridHeight - 1)
+                val tx = (gx - gx0).coerceIn(0f, 1f)
+                val ty = (gy - gy0).coerceIn(0f, 1f)
+                val gridTop = scene.localLuma[gy0 * scene.gridWidth + gx0] * (1f - tx) +
+                    scene.localLuma[gy0 * scene.gridWidth + gx1] * tx
+                val gridBottom = scene.localLuma[gy1 * scene.gridWidth + gx0] * (1f - tx) +
+                    scene.localLuma[gy1 * scene.gridWidth + gx1] * tx
+                val localAmbient = gridTop * (1f - ty) + gridBottom * ty
+                val backlightGap = (scene.backgroundLuma - scene.subjectLuma).coerceIn(0f, 0.75f)
+                val backlightBoost = 1f + backlightGap * 0.65f
+                val sceneFill = (0.30f + (0.52f - localAmbient).coerceIn(-0.18f, 0.42f) * 0.48f)
+                    .coerceIn(0.20f, 0.55f) * backlightBoost
                 val flashField = if (mask != null) {
                     (0.035f + 0.965f * person + 0.08f * radial * (1f - person)).coerceIn(0f, 1f)
                 } else {
@@ -205,11 +278,13 @@ object SubjectRelight {
                 val shadowWeight = 1f - smoothStep(0.20f, 0.76f, luma)
                 val midtoneWeight = smoothStep(0.035f, 0.26f, luma) * (1f - smoothStep(0.68f, 0.93f, luma))
                 val highlightProtection = 1f - smoothStep(0.76f, 0.98f, luma)
-                val backgroundProtection = if (mask != null) (0.16f + 0.84f * person) else 1f
+                val ambientProtection = (1f - smoothStep(0.58f, 0.94f, localAmbient))
+                    .coerceIn(0.12f, 1f)
+                val backgroundProtection = if (mask != null) (0.10f + 0.90f * person) else 1f
                 val exposureNeed = (0.72f + scene.shadowRatio * 0.55f - scene.highlightRatio * 0.42f)
                     .coerceIn(0.48f, 1.12f)
                 val recovery = amount * sceneFill * exposureNeed * flashField * backgroundProtection *
-                    highlightProtection * (0.56f * shadowWeight + 0.24f * midtoneWeight)
+                    ambientProtection * highlightProtection * (0.56f * shadowWeight + 0.24f * midtoneWeight)
                 val targetLuma = (luma + (1f - luma) * recovery).coerceIn(0f, 0.985f)
                 val gain = if (luma > 0.012f) (targetLuma / luma).coerceIn(1f, 1.72f) else 1f + recovery * 1.35f
 
