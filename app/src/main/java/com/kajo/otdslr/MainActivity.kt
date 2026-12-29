@@ -15,6 +15,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -151,6 +156,8 @@ private fun OtdslrEditor(
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<SceneDecision?>(null) }
     var sliderPosition by remember { mutableFloatStateOf(0.5f) }
+    var showPreview by remember { mutableStateOf(false) }
+    var previewMode by remember { mutableStateOf("After") }
     var isProcessing by remember { mutableStateOf(false) }
     var hasMainApplied by remember { mutableStateOf(false) }
     var hasBwApplied by remember { mutableStateOf(false) }
@@ -256,7 +263,8 @@ private fun OtdslrEditor(
             Spacer(Modifier.height(22.dp))
             Box(
                 Modifier.fillMaxWidth().aspectRatio(0.90f)
-                    .clip(RoundedCornerShape(22.dp)).background(Panel),
+                    .clip(RoundedCornerShape(0.dp)).background(Color.Transparent)
+                    .clickable(enabled = original != null) { showPreview = true },
                 contentAlignment = Alignment.Center
             ) {
                 val source = original
@@ -492,6 +500,31 @@ private fun OtdslrEditor(
             }
 
             Spacer(Modifier.height(8.dp))
+        }
+
+        if (showPreview && original != null) {
+            Dialog(onDismissRequest = { showPreview = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                val sourcePhoto = original
+                val editedPhoto = enhanced
+                Column(Modifier.fillMaxSize().background(Color(0xF20A0B0D)).statusBarsPadding().navigationBarsPadding().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Photo Preview", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { showPreview = false }) { Text("Close", color = Gold) }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(Color.Transparent), contentAlignment = Alignment.Center) {
+                        val displayBitmap = if (previewMode == "Before" || editedPhoto == null) sourcePhoto else editedPhoto
+                        Image(bitmap = displayBitmap!!.asImageBitmap(), contentDescription = "$previewMode Photo", modifier = Modifier.fillMaxSize().transformable(zoomState).graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = panX; translationY = panY }, contentScale = ContentScale.Fit)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Before", "After").forEach { mode ->
+                            Surface(onClick = { previewMode = mode; zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f), shape = CircleShape, color = if (previewMode == mode) Color.White.copy(alpha = 0.22f) else Color.Transparent) {
+                                Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text(mode, color = Color.White, fontWeight = if (previewMode == mode) FontWeight.Bold else FontWeight.Normal) }
+                            }
+                        }
+                    }
+                    Text("Pinch To Zoom", color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
+                }
+            }
         }
     }
 }
