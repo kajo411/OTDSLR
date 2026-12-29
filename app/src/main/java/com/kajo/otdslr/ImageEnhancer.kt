@@ -48,8 +48,8 @@ object ImageEnhancer {
         onProgress(0.34f, "Correcting exposure and color temperature")
         val exposureLimit = if (night) 1.36f else 1.28f
         val exposureBias = when {
-            digicamFlash -> 1.035f
-            digicamY2k -> 1.015f
+            digicamFlash -> 1.06f
+            digicamY2k -> 1.035f
             else -> 1f
         }
         val exposureGain = (2.0.pow(stats.exposure.toDouble()).toFloat() * exposureBias)
@@ -61,9 +61,9 @@ object ImageEnhancer {
             night -> 1.028f
             landscape -> 1.038f
             monochrom -> 1.035f
-            digicamFlash -> 1.075f
-            digicamY2k -> 1.045f
-            digicam -> 1.055f
+            digicamFlash -> 1.10f
+            digicamY2k -> 1.065f
+            digicam -> 1.075f
             else -> 1.030f
         }
         // Adaptive preset strength: restrained when the source is already vivid,
@@ -73,13 +73,13 @@ object ImageEnhancer {
             portrait -> 1.015f
             landscape -> 1.045f
             night -> 1.015f
-            digicamFlash -> 1.055f
-            digicamY2k -> 1.115f
-            digicam -> 1.075f
+            digicamFlash -> 1.10f
+            digicamY2k -> 1.16f
+            digicam -> 1.12f
             else -> 1.025f
         }
         val saturation = if (monochrom) 0f else
-            (saturationBase + (0.24f - sceneChroma) * 0.16f).coerceIn(0.94f, 1.10f)
+            (saturationBase + (0.24f - sceneChroma) * 0.16f).coerceIn(0.94f, 1.16f)
         val shadowLift = when {
             portrait -> 0.008f
             night -> 0.012f
@@ -105,9 +105,9 @@ object ImageEnhancer {
             night -> 0.0002f
             landscape -> 0.00015f
             monochrom -> 0f
-            digicamFlash -> 0.00010f
-            digicamY2k -> 0.00075f
-            digicam -> 0.00035f
+            digicamFlash -> 0.0012f
+            digicamY2k -> 0.0040f
+            digicam -> 0.0018f
             else -> 0.00025f
         }
 
@@ -182,9 +182,9 @@ object ImageEnhancer {
                 val gradeHighlightWeight = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
                 val warmHighlight = when {
                     portrait -> 0.38f
-                    digicamY2k -> 0.68f
-                    digicamFlash -> 0.12f
-                    digicam -> 0.32f
+                    digicamY2k -> 5.0f
+                    digicamFlash -> 1.2f
+                    digicam -> 2.2f
                     night -> 0.12f
                     landscape -> 0.18f
                     else -> 0.20f
@@ -192,8 +192,8 @@ object ImageEnhancer {
                 val coolShadow = when {
                     night -> 0.22f
                     landscape -> 0.08f
-                    digicamY2k -> 0.12f
-                    digicam -> 0.055f
+                    digicamY2k -> 2.4f
+                    digicam -> 1.2f
                     else -> 0.025f
                 }
                 r = (r + warmth * 255f + warmHighlight - coolShadow * gradeShadowWeight * 0.25f)
