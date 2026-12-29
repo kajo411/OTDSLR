@@ -190,7 +190,7 @@ private fun OtdslrEditor(
                     analysis = decision
                     status = "Applying ${decision.look} to your ${decision.scene.lowercase()}…"
                     val editResult = withContext(Dispatchers.Default) {
-                        LocalPhotoEditor.edit(bitmap, decision.look)
+                        LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt)
                     }
                     enhanced = editResult.bitmap
                     showOriginal = false
