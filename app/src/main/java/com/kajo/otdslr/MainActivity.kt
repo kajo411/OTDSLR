@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
                     relightJob = null
                     originalBitmap?.recycle()
                     editedBitmap?.recycle()
-                    curveBaseBitmap?.recycle()
+                    curveBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
                     curveBaseBitmap = null
                     relightBitmap?.recycle()
                     relightBitmap = null
@@ -302,7 +302,7 @@ class MainActivity : ComponentActivity() {
         webView = null
         originalBitmap?.recycle()
         editedBitmap?.recycle()
-        curveBaseBitmap?.recycle()
+        curveBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
         relightBitmap?.recycle()
         relightBaseBitmap?.recycle()
         originalBitmap = null
@@ -411,9 +411,9 @@ class MainActivity : ComponentActivity() {
                     }
                     logDebug("PROCESS", "Edit-only processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
-                    curveBaseBitmap?.recycle()
+                    curveBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
                     editedBitmap = result.bitmap
-                    curveBaseBitmap = result.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    curveBaseBitmap = result.bitmap
                     editedLookName = selectedLook
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
                     dispatch("onPhotoApplied", JSONObject()
