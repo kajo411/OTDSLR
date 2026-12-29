@@ -96,10 +96,15 @@ class MainActivity : ComponentActivity() {
                     relightJob = null
                     originalBitmap?.recycle()
                     editedBitmap?.recycle()
-                    relightBaseBitmap?.recycle()
+                    relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
                     relightBaseBitmap = null
                     originalBitmap = decoded
                     editedBitmap = null
+                    scope.launch(Dispatchers.Default) {
+                        try { SubjectRelight.prepare(decoded); logDebug("RELIGHT", "Original-photo subject mask ready") }
+                        catch (error: CancellationException) { throw error }
+                        catch (error: Exception) { logDebug("RELIGHT_WARMUP", "${error.javaClass.simpleName}: ${error.message}") }
+                    }
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(decoded, 2048, 88) }
                     dispatch("onPhotoSelected", JSONObject()
                         .put("dataUrl", preview)
@@ -328,7 +333,9 @@ class MainActivity : ComponentActivity() {
             synchronized(relightRequestLock) { pendingRelightRequest = null; relightJob = null }
             relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
             relightBaseBitmap = null
-            logDebug("RELIGHT", "Preset base cleared; apply a look before using Relight")
+            editedBitmap?.takeIf { it !== originalBitmap && !it.isRecycled }?.recycle()
+            editedBitmap = null
+            logDebug("RELIGHT", "Working edit cleared; Relight will use the untouched original photo")
         }
 
         @JavascriptInterface fun applyPhoto(look: String) {
@@ -368,8 +375,7 @@ class MainActivity : ComponentActivity() {
                     logDebug("PROCESS", "Processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
                     editedBitmap = result.bitmap
-                    relightBaseBitmap?.recycle()
-                    relightBaseBitmap = result.bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                    // Warm the subject mask against the untouched source for Relight.
                     scope.launch(Dispatchers.Default) {
                         try { SubjectRelight.prepare(source); logDebug("RELIGHT", "Subject mask warmed for live preview") }
                         catch (error: CancellationException) { throw error }
@@ -416,15 +422,15 @@ class MainActivity : ComponentActivity() {
                 val strength = request.first
                 val previewOnly = request.second
                 val source = originalBitmap
-                val base = relightBaseBitmap
-                if (source == null || base == null) {
-                    logDebug("RELIGHT", "Rejected: no freshly applied preset base")
-                    dispatch("onError", JSONObject().put("message", "Apply a camera look first, then use Relight.").toString())
+                if (source == null) {
+                    logDebug("RELIGHT", "Rejected: no original photo is loaded")
+                    dispatch("onError", JSONObject().put("message", "Choose a photo first.").toString())
                     continue
                 }
                 try {
                     val result = withContext(Dispatchers.Default) {
-                        SubjectRelight.apply(source, base, strength, if (previewOnly) 800 else null)
+                        // Always render from the original, never from a preset or prior preview.
+                        SubjectRelight.apply(source, source, strength, if (previewOnly) 800 else null)
                     }
                     if (result != null) {
                         val preview = withContext(Dispatchers.IO) {
@@ -435,7 +441,7 @@ class MainActivity : ComponentActivity() {
                             logDebug("RELIGHT_PREVIEW", "Live frame rendered at strength=$strength; size=${result.width}x${result.height}")
                             result.recycle()
                         } else {
-                            editedBitmap?.takeIf { it !== source && it !== base && it !== result && !it.isRecycled }?.recycle()
+                            editedBitmap?.takeIf { it !== source && it !== result && !it.isRecycled }?.recycle()
                             editedBitmap = result
                             dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
                             logDebug("RELIGHT", "Full-resolution relight committed at strength=$strength")
