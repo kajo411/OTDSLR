@@ -48,18 +48,25 @@ object PhotoSceneAnalyzer {
 
         val look = when {
             // Subject identity takes priority over scene brightness: a dark
-            // portrait is still a portrait, never rerouted to the Night look.
-            portrait -> "LEICA_PORTRAIT"
+            // portrait remains a portrait rather than being routed to a night look.
+            portrait && signals.averageLuminance > 0.66f -> "NIKON_Z9_RICH_TONE_PORTRAIT"
+            portrait -> "NIKON_Z9_PORTRAIT"
             lowLight -> "LEICA_NIGHT"
-            landscape -> "LEICA_LANDSCAPE"
-            else -> "LEICA_NATURAL"
+            landscape && signals.averageChroma > 0.28f -> "NIKON_Z9_LANDSCAPE"
+            landscape -> "HASSELBLAD_LANDSCAPE"
+            signals.averageChroma > 0.31f -> "NIKON_Z9_STANDARD"
+            signals.averageChroma in 0.13f..0.31f -> "HASSELBLAD_NATURAL_COLOR"
+            else -> "LEICA_CAMERA_NATURAL"
         }
         val profileDescription = when (look) {
-            "LEICA_MONOCHROM" -> "Monochrom tonal rendering for an already monochrome photo."
-            "LEICA_PORTRAIT" -> "Portrait rendering with restrained contrast and natural skin color."
-            "LEICA_NIGHT" -> "Low-light tonal rendering with careful highlight handling."
-            "LEICA_LANDSCAPE" -> "Landscape rendering with balanced color and tonal separation."
-            else -> "Natural rendering with balanced exposure, white balance and color."
+            "NIKON_Z9_RICH_TONE_PORTRAIT" -> "Nikon Z9-inspired Rich Tone Portrait selected for a bright portrait; complexion highlights are protected."
+            "NIKON_Z9_PORTRAIT" -> "Nikon Z9-inspired Portrait selected for natural skin color and gentle tonal separation."
+            "LEICA_NIGHT" -> "Leica-inspired night rendering selected for low-light tones and careful highlight handling."
+            "NIKON_Z9_LANDSCAPE" -> "Nikon Z9-inspired Landscape selected for a vivid outdoor scene with defined greens and blues."
+            "HASSELBLAD_LANDSCAPE" -> "Hasselblad-inspired Landscape selected for a calmer outdoor palette and tonal depth."
+            "NIKON_Z9_STANDARD" -> "Nikon Z9-inspired Standard selected to give a vivid general scene balanced color and contrast."
+            "HASSELBLAD_NATURAL_COLOR" -> "Hasselblad-inspired Natural Color selected for refined, moderate-chroma color and tonal depth."
+            else -> "Leica-inspired Natural selected for a restrained, low-chroma scene with smooth tonal transitions."
         }
         val sceneLight = when {
             lowLight -> "Low-light"
