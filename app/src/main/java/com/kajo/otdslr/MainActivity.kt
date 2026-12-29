@@ -288,6 +288,7 @@ private fun GlassTabs(
     height: androidx.compose.ui.unit.Dp = 42.dp
 ) {
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
+    val haptic = LocalHapticFeedback.current
     val animatedIndex by androidx.compose.animation.core.animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
         animationSpec = tween(durationMillis = 430),
@@ -326,7 +327,10 @@ private fun GlassTabs(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .clickable { onSelected(option) },
+                        .clickable {
+                            if (option != selected) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSelected(option)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -352,7 +356,7 @@ private fun OtdslrEditor(
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
     var colorEnhanced by remember { mutableStateOf<Bitmap?>(null) }
     var autoEdited by remember { mutableStateOf<Bitmap?>(null) }
-    var selectedLightroomPreset by remember { mutableStateOf("Auto") }
+    var selectedHasselbladFilter by remember { mutableStateOf("Auto") }
     var analysis by remember { mutableStateOf<SceneDecision?>(null) }
     var autoAnalysis by remember { mutableStateOf<SceneDecision?>(null) }
     var sliderPosition by remember { mutableFloatStateOf(0.5f) }
@@ -408,7 +412,7 @@ private fun OtdslrEditor(
             else -> "Leica Natural"
         }
         progress = 0.20f
-        status = "Preparing Lightroom-Style Corrections"
+        status = "Preparing Camera-Style Corrections"
         processingDetail = "Selecting A Non-Conflicting Tone And Color Profile"
         val result = withContext(Dispatchers.Default) {
             LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt) { value, detail ->
@@ -434,7 +438,7 @@ private fun OtdslrEditor(
         } else {
             autoEdited = result.bitmap
             colorEnhanced = result.bitmap
-            selectedLightroomPreset = "Auto"
+            selectedHasselbladFilter = "Auto"
             hasMainApplied = true
             hasBwApplied = false
         }
@@ -458,7 +462,7 @@ private fun OtdslrEditor(
                 digicamMode = false
                 colorEnhanced = null
                 autoEdited = null
-                selectedLightroomPreset = "Auto"
+                selectedHasselbladFilter = "Auto"
                 analysis = null
                 autoAnalysis = null
                 hasMainApplied = false
@@ -679,20 +683,20 @@ private fun OtdslrEditor(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("Lightroom Presets", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("3 CREATIVE LOOKS", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Text("Hasselblad Filters", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("3 COLOR LOOKS", color = Muted, style = MaterialTheme.typography.labelSmall)
                         }
                         Spacer(Modifier.height(10.dp))
                         GlassTabs(
-                            options = listOf("Auto", "Clean", "Cinematic", "Film"),
-                            selected = selectedLightroomPreset,
+                            options = listOf("Auto", "Natural", "Radiant", "Deep"),
+                            selected = selectedHasselbladFilter,
                             onSelected = { preset ->
-                                if (isProcessing || preset == selectedLightroomPreset) return@GlassTabs
+                                if (isProcessing || preset == selectedHasselbladFilter) return@GlassTabs
                                 val base = autoEdited ?: return@GlassTabs
                                 if (preset == "Auto") {
                                     enhanced = base
                                     colorEnhanced = base
-                                    selectedLightroomPreset = "Auto"
+                                    selectedHasselbladFilter = "Auto"
                                     status = "Auto Result Restored"
                                     processingDetail = "Original AI Scene Correction"
                                     return@GlassTabs
@@ -704,13 +708,13 @@ private fun OtdslrEditor(
                                     processingDetail = "Refining Tone, Contrast And Color"
                                     try {
                                         val rendered = withContext(Dispatchers.Default) {
-                                            LightroomPresetEditor.apply(base, preset) { fraction ->
+                                            HasselbladFilterEditor.apply(base, preset) { fraction ->
                                                 progress = 0.05f + fraction * 0.90f
                                             }
                                         }
                                         enhanced = rendered
                                         colorEnhanced = rendered
-                                        selectedLightroomPreset = preset
+                                        selectedHasselbladFilter = preset
                                         progress = 1f
                                         status = "Done"
                                         processingDetail = "$preset preset applied · Ready to compare"
@@ -725,10 +729,10 @@ private fun OtdslrEditor(
                             height = 44.dp
                         )
                         Text(
-                            when (selectedLightroomPreset) {
-                                "Cinematic" -> "Deeper contrast · cool shadows · warm highlights"
-                                "Film" -> "Soft contrast · lifted blacks · muted color"
-                                "Clean" -> "Balanced color · clean contrast · natural highlights"
+                            when (selectedHasselbladFilter) {
+                                "Radiant" -> "Rich but controlled color · luminous highlights"
+                                "Deep" -> "Dense tones · gentle contrast · restrained saturation"
+                                "Natural" -> "Balanced color · natural skin tones"
                                 else -> "Original AI scene correction"
                             },
                             color = Muted, style = MaterialTheme.typography.labelSmall,
@@ -745,7 +749,7 @@ private fun OtdslrEditor(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("Digicam Looks", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("MEITU-INSPIRED", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Text("COMPACT CAMERA COLOR", color = Muted, style = MaterialTheme.typography.labelSmall)
                         }
                         Spacer(Modifier.height(10.dp))
                         GlassTabs(
