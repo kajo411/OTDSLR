@@ -536,7 +536,9 @@ private fun OtdslrEditor(
         Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF202733), Color(0xFF0D1016), Ink))).statusBarsPadding()
-                .navigationBarsPadding().verticalScroll(rememberScrollState())
+                .navigationBarsPadding().animateContentSize(
+                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 300f)
+                ).verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 104.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
