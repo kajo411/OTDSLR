@@ -64,6 +64,8 @@ function App() {
   const timer = useRef(null);
   const touch = useRef(null);
   const pageSwipe = useRef(null);
+  const relightTimer = useRef(null);
+  const relightHapticValue = useRef(0);
   const lookScrollAnchor = useRef(0);
   const hasPhoto = !!original;
   const currentImage = showOriginal || !edited ? original : edited;
@@ -80,7 +82,7 @@ function App() {
     }
   }
   function beginPageSwipe(event) {
-    if (event.touches.length !== 1 || event.target.closest(".look-carousel, .look-strip, [data-no-tab-swipe]")) { pageSwipe.current = null; return; }
+    if (event.touches.length !== 1 || event.target.closest(".look-carousel, .look-strip, .relight-panel, .relight-slider, input, button, [data-no-tab-swipe]")) { pageSwipe.current = null; return; }
     const t = event.touches[0];
     pageSwipe.current = { x: t.clientX, y: t.clientY, target: event.target };
   }
@@ -107,7 +109,7 @@ function App() {
       onBusy: data => setBusy(!!(data && data.busy)),
       onPhotoSelected: data => {
         if (!data || !data.dataUrl) return;
-        setOriginal(data.dataUrl); setEdited(""); setRelight(0); setShowOriginal(false); setSaved(false);
+        setOriginal(data.dataUrl); setEdited(""); setRelight(0); relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
         setProgress(0); setZoom(1); notify("Photo loaded");
         log("PHOTO", "Preview received " + data.width + "x" + data.height);
       },
@@ -134,7 +136,7 @@ function App() {
         setBridgeReady(true);
       } else log("BRIDGE_ERROR", "Android bridge unavailable");
     } catch (error) { log("BRIDGE_ERROR", error && error.stack || error); }
-    return () => { delete window.otdslr; window.onerror = null; window.onunhandledrejection = null; if (timer.current) clearTimeout(timer.current); };
+    return () => { delete window.otdslr; window.onerror = null; window.onunhandledrejection = null; if (timer.current) clearTimeout(timer.current); if (relightTimer.current) clearTimeout(relightTimer.current); };
   }, []);
 
   function native(method, ...args) {
@@ -160,13 +162,24 @@ function App() {
     log("PROCESS", "Apply pressed; look=" + look); native("applyPhoto", look);
   }
   function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed"); native("savePhoto"); } }
-  function applyRelight() { if (hasPhoto && !busy) { log("RELIGHT", "Slider applied; strength=" + relight); native("relightPhoto", relight / 100); } }
+  function handleRelightChange(event) {
+    const value = Number(event.target.value);
+    setRelight(value);
+    if (Math.abs(value - relightHapticValue.current) >= 3) {
+      relightHapticValue.current = value;
+      pulseHaptic();
+    }
+    if (relightTimer.current) clearTimeout(relightTimer.current);
+    relightTimer.current = setTimeout(() => {
+      if (hasPhoto) native("relightPhoto", value / 100);
+    }, 95);
+  }
   function openDebug() {
     setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
     setDebugOpen(true);
   }
-  function resetPhoto() { setEdited(""); setRelight(0); setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
-  function selectLook(value) { setLook(value); setRelight(0); setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
+  function resetPhoto() { if (relightTimer.current) clearTimeout(relightTimer.current); setEdited(""); setRelight(0); relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
+  function selectLook(value) { if (relightTimer.current) clearTimeout(relightTimer.current); setLook(value); setRelight(0); relightHapticValue.current = 0; setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
       const a = event.touches[0], b = event.touches[1];
@@ -190,7 +203,7 @@ function App() {
     </header>
     <section className="content" key={tab} onTouchStart={beginPageSwipe} onTouchEnd={finishPageSwipe}>
       {tab === "Edit" && <section className="edit-view">
-        <div className="intro-row"><div><p className="eyebrow">ONE-TAP PHOTO STUDIO</p><h1>Give every photo<br/><em>a camera's touch.</em></h1></div><div className="version-mark">01 <span>/ 03</span></div></div>
+        <div className="intro-row"><div><p className="eyebrow">ONE-TAP PHOTO STUDIO</p><h1>Give every photo<br/><em>a camera's touch.</em></h1></div><div className="version-mark">01 <span>/ 04</span></div></div>
         <div className={"preview-frame " + (hasPhoto ? "has-photo" : "empty-preview")} onTouchStart={touchStart} onTouchMove={touchMove}>
           {currentImage ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
             <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
@@ -198,12 +211,6 @@ function App() {
           {hasPhoto && edited && <GlassButton className="compare-button" onClick={() => setShowOriginal(value => !value)}><Icon name="compare"/>{showOriginal ? "SHOW RESULT" : "BEFORE"}</GlassButton>}
           {busy && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Developing your photo</b><small>{progressText}</small></div>}
         </div>
-        {hasPhoto && <section className="relight-panel">
-          <div className="relight-heading"><div><p className="eyebrow">DYNAMIC LIGHT CONTROL</p><h2>Relight</h2><small>Balance bright backgrounds and lift people naturally.</small></div><strong>{relight}%</strong></div>
-          <div className="relight-scale"><span>Original</span><span>Balanced</span><span>Strong</span></div>
-          <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={event => setRelight(Number(event.target.value))} onPointerUp={applyRelight} aria-label="Dynamic relight strength"/>
-          <p className="relight-help">Right: darken overexposed areas and brighten underexposed people.</p>
-        </section>}
         <div className="look-section">
           <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
           <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + (look === item[0] ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
@@ -213,10 +220,27 @@ function App() {
         <div className="primary-actions"><GlassButton className="secondary-action" onClick={choosePhoto}><Icon name="photo"/>{hasPhoto ? "Change photo" : "Choose photo"}</GlassButton><GlassButton className="main-action" onClick={applyLook} disabled={!hasPhoto || busy || !!edited}><Icon name="sparkle"/>{busy ? "Processing…" : edited ? "Look applied" : "Apply look"}</GlassButton></div>
         {edited && <button className="reset-link" onClick={resetPhoto}>Start again with original photo</button>}
       </section>}
+      {tab === "Relight" && <section className="relight-view">
+        <p className="eyebrow">03 — DYNAMIC LIGHT CONTROL</p>
+        <div className="relight-title"><h1>Shape the<br/><em>light.</em></h1><span>RELIGHT</span></div>
+        <p className="view-copy">Balance bright skies and lift people naturally. Drag the control and watch your photo respond.</p>
+        <div className={"preview-frame relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")}>
+          {currentImage ? <img className="preview-image" src={currentImage} alt="Relight live preview" draggable="false"/> :
+            <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
+          {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{edited && !showOriginal ? "LIVE RELIGHT PREVIEW" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</GlassButton></div>}
+        </div>
+        <section className="relight-panel relight-control-card">
+          <div className="relight-heading"><div><p className="eyebrow">EXPOSURE BALANCE</p><h2>Dynamic Relight</h2><small>Highlights down · Shadows up · People lifted</small></div><strong>{relight}%</strong></div>
+          <div className="relight-scale"><span>Original</span><span>Balanced</span><span>Strong</span></div>
+          <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={handleRelightChange} aria-label="Dynamic relight strength" disabled={!hasPhoto}/>
+          <p className="relight-help">Slide to adjust. The preview updates as the new exposure balance is processed.</p>
+        </section>
+        <div className="relight-footer"><span>{hasPhoto ? "PREVIEW UPDATES WHILE YOU ADJUST" : "ADD A PHOTO TO START"}</span><GlassButton className="secondary-action" onClick={() => {setRelight(0);relightHapticValue.current=0;if(relightTimer.current)clearTimeout(relightTimer.current);if(hasPhoto)native("relightPhoto",0);}}>Reset relight</GlassButton></div>
+      </section>}
       {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>09</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + (look === item[0] ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{look === item[0] ? <><Icon name="check"/> SELECTED</> : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
-      {tab === "Export" && <section className="export-view"><p className="eyebrow">03 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
+      {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
-    <nav className="bottom-nav">{["Edit","Looks","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); setTab(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
+    <nav className="bottom-nav">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); setTab(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
     {menuOpen && <div className="modal-backdrop feature-backdrop" onClick={() => setMenuOpen(false)}>
       <section className="feature-menu" onClick={event => event.stopPropagation()}>
         <div className="modal-head"><div><p className="eyebrow">OTDSLR · PHOTO LAB</p><h2>Features</h2></div><GlassButton className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close"/></GlassButton></div>
