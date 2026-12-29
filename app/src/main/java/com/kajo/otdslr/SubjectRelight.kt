@@ -39,6 +39,10 @@ object SubjectRelight {
         val verticalLightBias: Float,
         val subjectLuma: Float,
         val backgroundLuma: Float,
+        val subjectShadowRatio: Float,
+        val subjectHighlightRatio: Float,
+        val subjectCoverage: Float,
+        val subjectContrast: Float,
         val localLuma: FloatArray,
         val gridWidth: Int,
         val gridHeight: Int
@@ -151,6 +155,10 @@ object SubjectRelight {
             var highlights = 0
             var subjectTotal = 0f
             var subjectCount = 0f
+            var subjectShadows = 0
+            var subjectHighlights = 0
+            var subjectMin = 1f
+            var subjectMax = 0f
             var backgroundTotal = 0f
             var backgroundCount = 0f
             var top = 0f
@@ -185,6 +193,10 @@ object SubjectRelight {
                     if (maskWeight > 0.35f) {
                         subjectTotal += luma * maskWeight
                         subjectCount += maskWeight
+                        if (luma < 0.28f) subjectShadows++
+                        if (luma > 0.86f) subjectHighlights++
+                        subjectMin = minOf(subjectMin, luma)
+                        subjectMax = maxOf(subjectMax, luma)
                         subjectSums[cell] += luma * maskWeight
                         subjectWeights[cell] += maskWeight
                     } else {
@@ -200,6 +212,14 @@ object SubjectRelight {
             // Keep subject-vs-background exposure as a robust backlight signal.
             val subjectMean = if (subjectCount > 1f) subjectTotal / subjectCount else total / count
             val backgroundMean = if (backgroundCount > 1f) backgroundTotal / backgroundCount else total / count
+            val subjectPixelCount = subjectCount.roundToInt().coerceAtLeast(1)
+            val subjectShadowRatio = if (mask != null && subjectCount > 1f)
+                subjectShadows.toFloat() / subjectPixelCount else shadows.toFloat() / count
+            val subjectHighlightRatio = if (mask != null && subjectCount > 1f)
+                subjectHighlights.toFloat() / subjectPixelCount else highlights.toFloat() / count
+            val subjectCoverage = if (mask != null) (subjectCount / count).coerceIn(0f, 1f) else 0f
+            val subjectContrast = if (mask != null && subjectCount > 1f)
+                (subjectMax - subjectMin).coerceIn(0f, 1f) else (highlights - shadows).toFloat().let { kotlin.math.abs(it) / count }
             // Where a tile contains a person, blend its local average toward the
             // subject's own luminance so the flash is not fooled by a bright sky.
             for (i in local.indices) {
@@ -215,6 +235,10 @@ object SubjectRelight {
                 verticalLightBias = top / topCount.coerceAtLeast(1) - bottom / bottomCount.coerceAtLeast(1),
                 subjectLuma = subjectMean,
                 backgroundLuma = backgroundMean,
+                subjectShadowRatio = subjectShadowRatio,
+                subjectHighlightRatio = subjectHighlightRatio,
+                subjectCoverage = subjectCoverage,
+                subjectContrast = subjectContrast,
                 localLuma = local,
                 gridWidth = gridW,
                 gridHeight = gridH
@@ -233,7 +257,16 @@ object SubjectRelight {
         val backgroundLuma = scene?.backgroundLuma ?: scene?.averageLuma ?: 0.48f
         val backlight = (backgroundLuma - subjectLuma).coerceIn(0f, 0.65f)
         val shadowNeed = (0.54f - subjectLuma).coerceIn(0f, 0.48f)
-        val strength = (0.30f + shadowNeed * 0.62f + backlight * 0.42f).coerceIn(0.28f, 0.78f)
+        val subjectShadows = scene?.subjectShadowRatio ?: 0.22f
+        val subjectHighlights = scene?.subjectHighlightRatio ?: 0.08f
+        val subjectCoverage = scene?.subjectCoverage ?: 0f
+        val contrastNeed = (scene?.subjectContrast ?: 0.35f).coerceIn(0f, 1f)
+        // Do not over-light already bright subjects. Increase fill only when
+        // the detected person is genuinely underexposed or backlit.
+        val confidenceScale = if (subjectCoverage > 0.015f) 1f else 0.72f
+        val strength = ((0.22f + shadowNeed * 0.48f + subjectShadows * 0.38f +
+            backlight * 0.36f + contrastNeed * 0.10f - subjectHighlights * 0.34f)
+            .coerceIn(0.18f, 0.82f) * confidenceScale).coerceIn(0.16f, 0.78f)
         var centerX = 0.5f
         var centerY = 0.43f
         if (mask != null && mask.values.isNotEmpty()) {
@@ -249,7 +282,11 @@ object SubjectRelight {
                 centerY = (ySum / weightSum).coerceIn(0.08f, 0.90f)
             }
         }
-        return AutoSettings(strength, centerX, centerY, 0.78f, 0.38f, 0.58f)
+        val adaptiveSoftness = (0.70f + (1f - contrastNeed) * 0.18f).coerceIn(0.68f, 0.90f)
+        val adaptiveFalloff = (0.30f + contrastNeed * 0.22f + backlight * 0.12f).coerceIn(0.26f, 0.62f)
+        val adaptiveAmbient = (0.50f + subjectHighlights * 0.28f - backlight * 0.18f)
+            .coerceIn(0.34f, 0.76f)
+        return AutoSettings(strength, centerX, centerY, adaptiveSoftness, adaptiveFalloff, adaptiveAmbient)
     }
 
     suspend fun apply(source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null, lightX: Float = 0.5f, lightY: Float = 0.43f, softness: Float = 0.58f, falloff: Float = 0.54f, ambientBalance: Float = 0.35f): Bitmap? {
@@ -277,7 +314,7 @@ object SubjectRelight {
             if (cachedSource.get() === source) cachedMask to cachedScene else null to null
         }
         val mask = cached.first
-        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0.5f, 0.5f, FloatArray(1) { 0.5f }, 1, 1)
+        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
         val maskWidth = mask?.width ?: 0
         val maskHeight = mask?.height ?: 0
         var subjectX = 0.5f
