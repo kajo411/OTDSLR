@@ -37,8 +37,7 @@ jobs:
         env:
           OTDSLR_ACCESS_TOKEN: ${{ secrets.OTDSLR_ACCESS_TOKEN }}
         run: |
-          gradle --no-daemon :app:assembleDebug \\
-            -PotdslrAccessToken="$OTDSLR_ACCESS_TOKEN"
+          gradle --no-daemon :app:assembleDebug -PotdslrAccessToken="$OTDSLR_ACCESS_TOKEN"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
