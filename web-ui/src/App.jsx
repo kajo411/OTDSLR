@@ -176,6 +176,7 @@ function App() {
   const [relightResult, setRelightResult] = useState("");
   const [resultMode, setResultMode] = useState("Edit");
   const [busy, setBusy] = useState(false);
+  const [applyingLook, setApplyingLook] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressText, setProgressText] = useState("Preparing");
   const [showOriginal, setShowOriginal] = useState(false);
@@ -296,6 +297,7 @@ function App() {
       onRelightAnalyzed: data => { setRelightAnalyzing(false); setRelightAnalyzed(true); setRelightMask(data && data.maskOverlay || ""); setRelightMaskApplied(true); log("RELIGHT_ANALYSIS", "Scene profile ready; subjectMask=" + !!(data && data.hasSubjectMask)); },
       onRelightAnalysisError: data => { setRelightAnalyzing(false); notify(data && data.message || "Photo analysis failed. Previous valid mask retained."); log("RELIGHT_ANALYSIS_ERROR", data && data.message || "Unknown analysis error"); },
       onPhotoApplied: data => {
+        setApplyingLook(false);
         if (data && data.dataUrl) { setEditResult(data.dataUrl); setAppliedLook(data.look || ""); setInspectedLook(data.look || "Auto"); setLook(data.look || "Auto"); setExportInfo(null); setResultMode("Edit"); }
 
         setShowOriginal(false); setProgress(1); setProgressText("Complete");
@@ -306,7 +308,7 @@ function App() {
       onRelightApplied: data => { if (data && data.dataUrl) { setRelightResult(data.dataUrl); setExportInfo(null); setResultMode("Relight"); setShowOriginal(false); setRelightAnalyzed(true); setRelightAnalyzing(false); setRelight(Number(data.strength || 0) * 100); setRelightMask(""); setRelightMaskApplied(true); setSaved(false); notify(data.changed === false ? "The lighting is already balanced" : "Relight applied"); } log("RELIGHT", "Independent relight result received"); },
       onProgress: data => { setProgress(Math.max(0, Math.min(1, Number(data && data.progress) || 0))); setProgressText(data && data.detail || "Processing"); },
       onSaved: () => { setSaved(true); notify("Saved to Pictures / OTDSLR"); log("SAVE", "Save callback received"); },
-      onError: data => { setBusy(false); setRelightAnalyzing(false); notify(data && data.message || "Something went wrong"); log("NATIVE_ERROR", data && data.message || "Unknown error"); },
+      onError: data => { setBusy(false); setApplyingLook(false); setRelightAnalyzing(false); notify(data && data.message || "Something went wrong"); log("NATIVE_ERROR", data && data.message || "Unknown error"); },
       onPhotoCancelled: () => log("PHOTO", "Picker cancelled")
     };
     window.onerror = (message, source, line, column, error) => log("JS_ERROR", String(message) + " at " + source + ":" + line + ":" + column + " " + (error && error.stack || ""));
@@ -359,7 +361,7 @@ function App() {
     if (!hasPhoto || busy || editResult) return;
     setLook(value);
     setProgress(0.02); setProgressText("Preparing photo");
-    log("PROCESS", "Apply pressed; look=" + value); native("applyPhoto", value);
+    log("PROCESS", "Apply pressed; look=" + value); setApplyingLook(true); if (!native("applyPhoto", value)) setApplyingLook(false);
   }
   function applyInspectedLook() {
     if (!hasPhoto || busy || inspectedIsApplied) return;
@@ -368,7 +370,7 @@ function App() {
     setAppliedLook("");
     setProgress(0.02); setProgressText("Preparing photo");
     log("PROCESS", "Look detail Apply pressed; look=" + value);
-    native("applyPhoto", value);
+    setApplyingLook(true); if (!native("applyPhoto", value)) setApplyingLook(false);
   }
   function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed for " + resultMode); native("savePhoto", resultMode === "Relight" ? "relight" : "edit"); } }
   function queueRelightPreview(value = relightValue.current, previewOnly = true) {
@@ -518,7 +520,7 @@ function App() {
         </div>
       </section>
     </div>}
-    {busy && <div className="process-toast" role="status" aria-live="polite"><div className="process-toast-top"><span><i/> APPLYING CAMERA LOOK</span><b>{Math.round(progress * 100)}%</b></div><div className="process-toast-track"><i style={{width: Math.max(3, progress * 100) + "%"}}/></div><small>{progressText || "Preparing photo"} · You can keep exploring other tabs</small></div>}
+    {applyingLook && <div className="process-toast" role="status" aria-live="polite"><div className="process-toast-top"><span><i/> APPLYING CAMERA LOOK</span><b>{Math.round(progress * 100)}%</b></div><div className="process-toast-track"><i style={{width: Math.max(3, progress * 100) + "%"}}/></div><small>{progressText || "Preparing photo"} · You can keep exploring other tabs</small></div>}
     {toast && <div className="toast-message">{toast}</div>}
     {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal"  onClick={event => event.stopPropagation()}><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><AppButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></AppButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><AppButton className="secondary-action" onClick={openDebug}>Refresh</AppButton><AppButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</AppButton></div></section></div>}
   </main>;
