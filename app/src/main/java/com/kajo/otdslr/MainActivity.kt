@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -29,6 +30,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -44,6 +48,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -160,6 +165,40 @@ class MainActivity : ComponentActivity() {
             false
         }
     }
+}
+
+private fun Modifier.liquidTouch(): Modifier = composed {
+    val haptic = LocalHapticFeedback.current
+    val press = remember { Animatable(0f) }
+    this
+        .graphicsLayer {
+            val scale = 1f - (press.value * 0.012f)
+            scaleX = scale
+            scaleY = scale
+        }
+        .drawWithContent {
+            drawContent()
+            if (press.value > 0.001f) {
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.34f * press.value),
+                            Color.White.copy(alpha = 0.04f * press.value),
+                            Color.Transparent
+                        )
+                    )
+                )
+            }
+        }
+        .pointerInput(haptic) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                press.animateTo(1f, tween(90))
+                waitForUpOrCancellation(requireUnconsumed = false)
+                press.animateTo(0f, tween(260))
+            }
+        }
 }
 
 @Composable
@@ -393,10 +432,10 @@ private fun OtdslrEditor(
         Column(
             modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF202733), Color(0xFF0D1016), Ink))).statusBarsPadding()
                 .navigationBarsPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 20.dp),
+                .padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            GlassPanel(modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(28.dp)) {
+            GlassPanel(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(28.dp)) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("OTDSLR", style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold, color = Color.White,
@@ -404,9 +443,9 @@ private fun OtdslrEditor(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
             Box(
-                Modifier.fillMaxWidth().aspectRatio(0.90f)
+                Modifier.fillMaxWidth().aspectRatio(0.96f)
                     .clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.035f))
                     .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.06f), GlassTint.copy(alpha = 0.20f))), RoundedCornerShape(24.dp))
                     .clickable(enabled = original != null) { showPreview = true },
@@ -520,7 +559,7 @@ private fun OtdslrEditor(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
             if (enhanced != null) {
                 Text(
                     "${appliedProfile} APPLIED",
@@ -537,7 +576,7 @@ private fun OtdslrEditor(
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
             }
             if (original != null && enhanced != null && !hasBwApplied) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -581,7 +620,7 @@ private fun OtdslrEditor(
                                 }
                             },
                             enabled = !isProcessing,
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).height(44.dp).liquidTouch(),
                             shape = RoundedCornerShape(24.dp),
                             border = BorderStroke(1.dp, if (selected) Gold.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f)),
                             colors = ButtonDefaults.outlinedButtonColors(
@@ -624,7 +663,7 @@ private fun OtdslrEditor(
                                         }
                                     },
                                     enabled = !isProcessing,
-                                    modifier = Modifier.weight(1f).height(42.dp),
+                                    modifier = Modifier.weight(1f).height(42.dp).liquidTouch(),
                                     shape = RoundedCornerShape(18.dp),
                                     border = BorderStroke(1.dp, if (selected) Gold.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.16f)),
                                     colors = ButtonDefaults.outlinedButtonColors(
@@ -733,7 +772,7 @@ private fun OtdslrEditor(
                     }
                 },
                 enabled = !isProcessing && (original == null || !hasMainApplied),
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).liquidTouch(),
                 shape = RoundedCornerShape(28.dp),
                 border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f), Gold.copy(alpha = 0.42f)))),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
@@ -821,7 +860,7 @@ private fun OtdslrEditor(
                         }
                     },
                     enabled = !isProcessing,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).liquidTouch(),
                     shape = RoundedCornerShape(28.dp),
                     border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Gold.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f)))),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
