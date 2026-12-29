@@ -40,7 +40,7 @@ object SubjectRelight {
      */
     suspend fun prepare(source: Bitmap) {
         val cached = synchronized(cacheLock) {
-            cachedSource.get() === source && cachedMask != null && cachedScene != null
+            cachedSource.get() === source && cachedScene != null
         }
         if (!cached) {
             val detected = detectPerson(source)
