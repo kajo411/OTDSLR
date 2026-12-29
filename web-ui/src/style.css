@@ -187,3 +187,45 @@
 .hasselblad-type-swatch.tone-11{background:linear-gradient(145deg,#d4b7a0,#9b776b 48%,#3d3d42)}
 .hasselblad-type-swatch.tone-12{background:linear-gradient(145deg,#91a77e,#54765d 48%,#314b55)}
 .hasselblad-type-swatch.tone-13{background:linear-gradient(145deg,#dedbd0,#777875 48%,#242526)}
+
+
+/* Camera-family interaction and brand-signature accents. */
+.look-pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;}
+.look-pill-label{display:inline-block;line-height:1;vertical-align:middle;}
+.look-dot{flex:none;display:block;}
+.family-hasselblad{--family-accent:#c7ad78;--family-soft:#c7ad7824;--family-glow:#c7ad7840;--family-ink:#17140d;}
+.family-nikon{--family-accent:#f4d21f;--family-soft:#f4d21f20;--family-glow:#f4d21f45;--family-ink:#171506;}
+.family-leica{--family-accent:#e34b45;--family-soft:#e34b4520;--family-glow:#e34b4540;--family-ink:#1a0808;}
+.look-pill.family-hasselblad.selected,.look-pill.family-nikon.selected,.look-pill.family-leica.selected{color:var(--family-accent);border-color:color-mix(in srgb,var(--family-accent) 72%,transparent);background:linear-gradient(135deg,var(--family-soft),#ffffff08 60%,var(--family-soft));box-shadow:inset 0 1px #ffffff30,0 0 17px var(--family-glow);}
+.look-pill.family-hasselblad .look-dot{background:#c7ad78}.look-pill.family-nikon .look-dot{background:#f4d21f}.look-pill.family-leica .look-dot{background:#e34b45}
+.main-action.family-hasselblad{color:var(--family-ink);background:linear-gradient(145deg,#e1d1aa,#b99a60);border-color:#e7d6b0;box-shadow:inset 0 1px #fff8,0 8px 24px #c7ad7825}
+.main-action.family-nikon{color:var(--family-ink);background:linear-gradient(145deg,#fff06a,#d8b900);border-color:#fff18a;box-shadow:inset 0 1px #fff9,0 8px 24px #f4d21f28}
+.main-action.family-leica{color:#fff;background:linear-gradient(145deg,#ed625b,#a92727);border-color:#f17c75;box-shadow:inset 0 1px #ffffff55,0 8px 24px #e34b4528}
+.catalog-card.family-hasselblad.chosen{border-color:#c7ad78aa;box-shadow:inset 0 1px #c7ad7840,0 0 22px #c7ad7818}
+.catalog-card.family-nikon.chosen{border-color:#f4d21faa;box-shadow:inset 0 1px #f4d21f45,0 0 22px #f4d21f18}
+.catalog-card.family-leica.chosen{border-color:#e34b45aa;box-shadow:inset 0 1px #e34b4545,0 0 22px #e34b4518}
+.catalog-card.family-hasselblad .catalog-footer{color:#d6bd8b}.catalog-card.family-nikon .catalog-footer{color:#f4d21f}.catalog-card.family-leica .catalog-footer{color:#ed7771}
+.catalog-card.family-hasselblad .catalog-swatch{background:linear-gradient(135deg,#252b25,#c7ad78,#555d4a)}
+.catalog-card.family-nikon .catalog-swatch{background:linear-gradient(135deg,#101010,#f4d21f,#5b4b12)}
+.catalog-card.family-leica .catalog-swatch{background:linear-gradient(135deg,#171313,#e34b45,#5b2525)}
+.profile-family-backdrop{z-index:90;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));}
+.profile-family-menu{position:relative;z-index:91;width:min(100%,480px);max-height:min(78dvh,680px);min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:0;isolation:isolate;}
+.profile-family-menu .modal-head{position:sticky;top:0;z-index:2;padding-bottom:8px;background:linear-gradient(180deg,#191a17 80%,transparent);}
+.profile-family-menu .modal-head h2{color:var(--family-accent,#eee8d8);}
+.profile-family-menu .hasselblad-intro{margin:7px 2px 14px;}
+.hasselblad-type{grid-template-columns:48px minmax(0,1fr) 66px;text-align:left;justify-items:stretch;align-items:center;}
+.hasselblad-type-copy{display:flex;flex-direction:column;gap:5px;min-width:0;}
+.hasselblad-type-copy b,.hasselblad-type-copy small{text-align:left;}
+.hasselblad-type-action{width:66px;text-align:center;justify-self:end;}
+.profile-family-menu .hasselblad-type.selected{border-color:var(--family-accent,#c8b58e);background:linear-gradient(120deg,var(--family-soft,#c8b58e20),#ffffff08);box-shadow:inset 0 1px #ffffff24,0 0 16px var(--family-glow,#ffffff10);}
+.profile-family-menu .hasselblad-type-action{color:var(--family-accent,#c8b58e);}
+.profile-family-menu .hasselblad-type-swatch{background:linear-gradient(145deg,#b7a17a,#6c725b 48%,#242b30);}
+.family-nikon .profile-family-menu .hasselblad-type-swatch{background:linear-gradient(145deg,#f4d21f,#74631a 48%,#171717);}
+.family-leica .profile-family-menu .hasselblad-type-swatch{background:linear-gradient(145deg,#e34b45,#71302d 48%,#171313);}
+.primary-actions .glass-button{min-width:0;display:flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap;}
+.primary-actions .glass-button svg{width:16px;height:16px;flex:none;}
+.feature-row{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;}
+.feature-row>span:last-child{min-width:0;text-align:left;}
+.nav-item{min-width:0;text-align:center;}
+.nav-symbol{width:24px;height:21px;display:grid;place-items:center;line-height:1;}
+@media(max-width:380px){.profile-family-menu{padding:18px 13px 14px}.hasselblad-type{grid-template-columns:42px minmax(0,1fr) 58px;gap:9px;padding:9px}.hasselblad-type-swatch{width:42px;height:42px}.hasselblad-type-action{width:58px;font-size:6px}}
