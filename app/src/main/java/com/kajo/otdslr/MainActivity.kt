@@ -149,24 +149,47 @@ private fun OtdslrEditor(
     var sliderPosition by remember { mutableFloatStateOf(0.5f) }
     var isProcessing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose a photo to begin") }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var processingDetail by remember { mutableStateOf("") }
+    var appliedProfile by remember { mutableStateOf("LEICA AUTO") }
     val scope = rememberCoroutineScope()
 
     suspend fun processPhoto(bitmap: Bitmap) {
-        status = "Applying Leica look…"
+        progress = 0.04f
+        status = "Analyzing photo"
+        processingDetail = "Detecting portrait, lighting and scene"
         val decision = PhotoSceneAnalyzer.analyze(bitmap)
         analysis = decision
+        appliedProfile = if (decision.look == "LEICA_PORTRAIT") "LEICA PORTRAIT" else "LEICA AUTO"
+        progress = 0.20f
+        status = "Preparing Lightroom-style corrections"
+        processingDetail = "Selecting a non-conflicting tone and color profile"
         val result = withContext(Dispatchers.Default) {
-            LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt)
+            LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt) { value, detail ->
+                progress = value
+                status = detail
+                processingDetail = when {
+                    detail.contains("exposure", true) || detail.contains("temperature", true) -> "Auto exposure · White balance"
+                    detail.contains("tone", true) || detail.contains("highlight", true) -> "Tone curve · Shadows · Highlights"
+                    detail.contains("portrait", true) -> "Skin-friendly contrast · Leica portrait color"
+                    detail.contains("camera color", true) -> "Leica-inspired color rendering"
+                    else -> detail
+                }
+            }
         }
         enhanced = result.bitmap
         sliderPosition = 0.5f
+        progress = 1f
         status = "Done"
+        processingDetail = "${appliedProfile} applied · Ready to compare"
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !isProcessing) scope.launch {
             isProcessing = true
-            status = "Opening…"
+            progress = 0f
+            status = "Opening photo"
+            processingDetail = "Reading image and orientation"
             try {
                 val bitmap = loadPhoto(uri)
                 original = bitmap
@@ -176,7 +199,6 @@ private fun OtdslrEditor(
                 if (bitmap == null) {
                     status = "Couldn't open this photo. Try another file."
                 } else {
-                    status = "Analyzing…"
                     processPhoto(bitmap)
                 }
             } catch (error: Exception) {
@@ -333,7 +355,9 @@ private fun OtdslrEditor(
                         sliderPosition = 0.5f
                         scope.launch {
                             isProcessing = true
-                            status = "Processing…"
+                            progress = 0f
+                            status = "Starting auto edit"
+                            processingDetail = "Preparing image pipeline"
                             try {
                                 processPhoto(source)
                             } catch (error: Exception) {
