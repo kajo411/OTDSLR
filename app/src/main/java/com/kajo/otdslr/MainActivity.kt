@@ -234,7 +234,7 @@ private fun OtdslrEditor(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                if (showOriginal) "ORIGINAL" else "AUTO • ${analysis?.look ?: "DSLR"}",
+                                if (showOriginal) "ORIGINAL" else "AUTO • " + (analysis?.look ?: "DSLR"),
                                 Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                                 color = Color.White, style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold
@@ -347,7 +347,7 @@ private fun OtdslrEditor(
 
             if (analysis != null) {
                 Spacer(Modifier.height(10.dp))
-                Text("${analysis?.scene ?: "AUTO"}  ·  ${analysis?.look ?: "AUTO"}",
+                Text((analysis?.scene ?: "AUTO") + "  ·  " + (analysis?.look ?: "AUTO"),
                     color = Gold, style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold)
                 Text(analysis?.reason.orEmpty(), color = Muted,
