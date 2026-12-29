@@ -104,3 +104,7 @@
 .relight-footer>span{font-size:7px;letter-spacing:1px;color:#77766f}
 .relight-footer .glass-button{min-height:36px;padding:0 13px;font-size:9px}
 .preview-image{transition:opacity .16s ease}
+
+/* A short, restrained opacity ramp hides frame swaps during live Relight scrubbing. */
+.relight-live-frame{animation:relight-frame-in .12s ease-out both;will-change:opacity;}
+@keyframes relight-frame-in{from{opacity:.72}to{opacity:1}}
