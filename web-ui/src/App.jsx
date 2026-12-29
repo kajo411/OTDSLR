@@ -115,20 +115,14 @@ function log(level, message) {
 }
 
 function IntelligenceColorPanel({ selected, onSelect, disabled }) {
-  const choices = [
-    ["Natural", "Faithful color · balanced tones"],
-    ["Vivid", "Bold color · stronger contrast"],
-    ["Vibrant", "Adaptive color · selective boost"],
-    ["Monochrome", "Black & white · tonal depth"]
-  ];
+  const choices = ["Natural", "Vivid", "Vibrant", "Monochrome"];
   return <section className="intelligence-color-card" aria-label="Intelligence Color">
-    <div className="intelligence-color-heading"><div><p className="eyebrow">SMART COLOR FINISH</p><h2>Intelligence Color</h2></div><span>4 COLOR MODES</span></div>
-    <p className="intelligence-color-copy">Choose a color finish for your applied camera look. Each mode starts from the same original preset result.</p>
+    <div className="intelligence-color-heading"><h2>Intelligence Color</h2><span>COLOR</span></div>
     <div className="intelligence-color-options" role="group" aria-label="Intelligence Color modes">
-      {choices.map(([name, subtitle]) => <AppButton key={name} className={"intelligence-color-option intelligence-" + name.toLowerCase() + (selected === name ? " selected" : "")} aria-pressed={selected === name} disabled={disabled} onClick={() => onSelect(name)}>
-        <span className="intelligence-color-swatch" aria-hidden="true"><i/><i/><i/><i/></span>
-        <span className="intelligence-color-label"><b>{name}</b><small>{subtitle}</small></span>
-        <span className="intelligence-color-check">{selected === name ? <Icon name="check"/> : "＋"}</span>
+      {choices.map(name => <AppButton key={name} className={"intelligence-color-option intelligence-" + name.toLowerCase() + (selected === name ? " selected" : "")} aria-pressed={selected === name} disabled={disabled} onClick={() => onSelect(name)}>
+        <span className="intelligence-color-dot" aria-hidden="true"/>
+        <span>{name}</span>
+        {selected === name && <Icon name="check"/>}
       </AppButton>)}
     </div>
   </section>;
