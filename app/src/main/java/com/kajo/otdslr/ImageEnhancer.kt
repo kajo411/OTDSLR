@@ -120,6 +120,8 @@ object ImageEnhancer {
 
         for (y in 0 until source.height) {
             source.getPixels(row, 0, source.width, 0, y, source.width, 1)
+            val mapY = (y * localLuma.height / source.height).coerceIn(0, localLuma.height - 1)
+            val localMapOffset = mapY * localLuma.width
             for (x in row.indices) {
                 val pixel = row[x]
                 val alpha = Color.alpha(pixel)
@@ -184,10 +186,9 @@ object ImageEnhancer {
                 // Reduce localized light veiling around intense sources. The
                 // low-frequency map avoids reacting to individual noisy pixels;
                 // no detail is invented and no edge sharpening is applied.
-                val mapY = (y * localLuma.height / source.height).coerceIn(0, localLuma.height - 1)
-                val localAverage = localLuma.values[mapY * localLuma.width + mapXLookup[x]]
-                val sourceLuma = (54 * Color.red(pixel) + 183 * Color.green(pixel) +
-                    19 * Color.blue(pixel)) / (256f * 255f)
+                val localAverage = localLuma.values[localMapOffset + mapXLookup[x]]
+                val sourceLuma = (54 * sourceRForColor + 183 * sourceGForColor +
+                    19 * sourceBForColor) / (256f * 255f)
                 val localExcess = (sourceLuma - localAverage - 0.075f).coerceIn(0f, 0.30f)
                 val highlightGate = ((sourceLuma - 0.54f) / 0.40f).coerceIn(0f, 1f)
                 // Preserve actual light emitters and fine edges; only gently
