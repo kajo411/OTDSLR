@@ -46,7 +46,19 @@ object ImageEnhancer {
         val hasselbladPortrait = profile == "HASSELBLAD_PORTRAIT"
         val hasselbladLandscape = profile == "HASSELBLAD_LANDSCAPE"
         val hasselbladBw = profile == "HASSELBLAD_BW"
-        val monochromeOutput = monochrom || hasselbladBw
+        val nikon = profile.startsWith("NIKON_Z9_")
+        val nikonPortrait = profile == "NIKON_Z9_PORTRAIT" || profile == "NIKON_Z9_RICH_TONE_PORTRAIT"
+        val nikonRichPortrait = profile == "NIKON_Z9_RICH_TONE_PORTRAIT"
+        val nikonLandscape = profile == "NIKON_Z9_LANDSCAPE"
+        val nikonVivid = profile == "NIKON_Z9_VIVID"
+        val nikonFlat = profile == "NIKON_Z9_FLAT"
+        val nikonMono = profile == "NIKON_Z9_MONOCHROME"
+        val leicaCamera = profile.startsWith("LEICA_CAMERA_")
+        val leicaNatural = profile == "LEICA_CAMERA_NATURAL"
+        val leicaVivid = profile == "LEICA_CAMERA_VIVID"
+        val leicaMono = profile == "LEICA_CAMERA_MONOCHROME"
+        val leicaMonoHighContrast = profile == "LEICA_CAMERA_MONOCHROME_HC"
+        val monochromeOutput = monochrom || hasselbladBw || nikonMono || leicaMono || leicaMonoHighContrast
         onProgress(0.22f, "Measuring exposure and white balance")
         val stats = analyze(source)
         val sceneChroma = stats.averageChroma.coerceIn(0.02f, 0.65f)
@@ -73,6 +85,11 @@ object ImageEnhancer {
             hasselbladLandscape -> 1.075f
             hasselbladBw -> 1.095f
             hasselblad -> 1.035f
+            nikonFlat || profile == "NIKON_Z9_NEUTRAL" || leicaNatural -> 1.018f
+            nikonRichPortrait -> 1.035f
+            nikonLandscape || nikonVivid || leicaVivid -> 1.075f
+            leicaMonoHighContrast -> 1.13f
+            nikonMono || leicaMono -> 1.08f
             digicamFlash -> 1.145f
             digicamY2k -> 1.105f
             profile == "DIGICAM_CCD" -> 1.115f
@@ -86,6 +103,10 @@ object ImageEnhancer {
             hasselbladPortrait -> 1.015f
             hasselbladLandscape -> 1.105f
             hasselblad -> 1.025f
+            nikonFlat || profile == "NIKON_Z9_NEUTRAL" || leicaNatural -> 0.99f
+            nikonPortrait -> 1.015f
+            nikonLandscape || nikonVivid || leicaVivid -> 1.12f
+            leicaCamera -> 1.02f
             portrait -> 1.025f
             landscape -> 1.14f
             night -> 1.035f
@@ -104,6 +125,9 @@ object ImageEnhancer {
             hasselbladPortrait -> 0.010f
             hasselbladLandscape -> 0.004f
             hasselblad -> 0.006f
+            nikonPortrait -> 0.010f
+            nikonFlat || profile == "NIKON_Z9_NEUTRAL" || leicaNatural -> 0.009f
+            nikonLandscape || nikonVivid || leicaVivid -> 0.004f
             digicamFlash -> 0.002f
             digicamY2k -> 0.010f
             digicam -> 0.004f
@@ -117,6 +141,10 @@ object ImageEnhancer {
             hasselbladPortrait -> 0.060f
             hasselbladLandscape -> 0.065f
             hasselblad -> 0.070f
+            nikonPortrait -> 0.070f
+            nikonFlat || profile == "NIKON_Z9_NEUTRAL" || leicaNatural -> 0.075f
+            nikonLandscape || nikonVivid || leicaVivid -> 0.050f
+            leicaMonoHighContrast -> 0.035f
             digicamFlash -> 0.028f
             digicamY2k -> 0.060f
             digicam -> 0.042f
@@ -130,6 +158,9 @@ object ImageEnhancer {
             hasselbladPortrait -> 0.00035f
             hasselbladLandscape -> 0.00012f
             hasselblad -> 0.00018f
+            nikonPortrait -> 0.00030f
+            nikonFlat || profile == "NIKON_Z9_NEUTRAL" || leicaNatural -> 0.00010f
+            leicaMono || leicaMonoHighContrast || nikonMono -> 0f
             digicamFlash -> 0.0012f
             digicamY2k -> 0.0040f
             digicam -> 0.0018f
@@ -177,6 +208,19 @@ object ImageEnhancer {
             "HASSELBLAD_PORTRAIT" -> "Applying Hasselblad-inspired portrait color"
             "HASSELBLAD_LANDSCAPE" -> "Applying Hasselblad-inspired landscape color"
             "HASSELBLAD_BW" -> "Applying Hasselblad-inspired monochrome tone"
+            "NIKON_Z9_STANDARD" -> "Applying Nikon Z9-inspired Standard Picture Control"
+            "NIKON_Z9_NEUTRAL" -> "Applying Nikon Z9-inspired Neutral Picture Control"
+            "NIKON_Z9_VIVID" -> "Applying Nikon Z9-inspired Vivid Picture Control"
+            "NIKON_Z9_PORTRAIT" -> "Applying Nikon Z9-inspired Portrait Picture Control"
+            "NIKON_Z9_RICH_TONE_PORTRAIT" -> "Applying Nikon Z9-inspired Rich Tone Portrait"
+            "NIKON_Z9_LANDSCAPE" -> "Applying Nikon Z9-inspired Landscape Picture Control"
+            "NIKON_Z9_FLAT" -> "Applying Nikon Z9-inspired Flat Picture Control"
+            "NIKON_Z9_MONOCHROME" -> "Applying Nikon Z9-inspired Monochrome"
+            "LEICA_CAMERA_STANDARD" -> "Applying Leica-inspired Standard Film Look"
+            "LEICA_CAMERA_NATURAL" -> "Applying Leica-inspired Natural Film Look"
+            "LEICA_CAMERA_VIVID" -> "Applying Leica-inspired Vivid Film Look"
+            "LEICA_CAMERA_MONOCHROME" -> "Applying Leica-inspired Monochrome"
+            "LEICA_CAMERA_MONOCHROME_HC" -> "Applying Leica-inspired Monochrome High Contrast"
             else -> "Applying Leica natural color profile"
         }
 
@@ -199,7 +243,7 @@ object ImageEnhancer {
                 val sourceRForColor = Color.red(pixel)
                 val sourceGForColor = Color.green(pixel)
                 val sourceBForColor = Color.blue(pixel)
-                val skinColor = (portrait || hasselbladPortrait) && isLikelySkin(sourceRForColor, sourceGForColor, sourceBForColor)
+                val skinColor = (portrait || hasselbladPortrait || nikonPortrait) && isLikelySkin(sourceRForColor, sourceGForColor, sourceBForColor)
                 // HNCS-inspired adaptive chroma: retain subtle hue differences
                 // through shadows and highlights instead of applying one strong
                 // saturation push to every pixel. This is an independent,
@@ -302,6 +346,48 @@ object ImageEnhancer {
                     "HASSELBLAD_BW" -> {
                         r += (0.35f * highlightTone).roundToInt()
                         b -= (0.35f * shadowTone).roundToInt()
+                    }
+                    "NIKON_Z9_STANDARD" -> {
+                        r += (0.35f * midtoneWeight).roundToInt()
+                        g += (0.25f * midtoneWeight).roundToInt()
+                    }
+                    "NIKON_Z9_NEUTRAL", "NIKON_Z9_FLAT" -> {
+                        r -= (0.20f * highlightTone).roundToInt()
+                        b += (0.15f * shadowTone).roundToInt()
+                    }
+                    "NIKON_Z9_VIVID" -> {
+                        r += (0.65f * midtoneWeight).roundToInt()
+                        g += (0.85f * midtoneWeight).roundToInt()
+                        b += (0.70f * midtoneWeight).roundToInt()
+                    }
+                    "NIKON_Z9_PORTRAIT", "NIKON_Z9_RICH_TONE_PORTRAIT" -> {
+                        r += ((if (nikonRichPortrait) 0.95f else 0.55f) * highlightTone).roundToInt()
+                        g += (0.30f * highlightTone).roundToInt()
+                        b -= (0.35f * highlightTone).roundToInt()
+                    }
+                    "NIKON_Z9_LANDSCAPE" -> {
+                        g += (1.15f * midtoneWeight).roundToInt()
+                        b += (0.90f * midtoneWeight).roundToInt()
+                    }
+                    "LEICA_CAMERA_STANDARD" -> {
+                        r += (0.25f * highlightTone).roundToInt()
+                        g += (0.15f * midtoneWeight).roundToInt()
+                    }
+                    "LEICA_CAMERA_NATURAL" -> {
+                        r += (0.18f * highlightTone).roundToInt()
+                        b += (0.10f * shadowTone).roundToInt()
+                    }
+                    "LEICA_CAMERA_VIVID" -> {
+                        r += (0.55f * midtoneWeight).roundToInt()
+                        g += (0.65f * midtoneWeight).roundToInt()
+                        b += (0.60f * midtoneWeight).roundToInt()
+                    }
+                    "LEICA_CAMERA_MONOCHROME" -> {
+                        r += (0.20f * highlightTone).roundToInt()
+                    }
+                    "LEICA_CAMERA_MONOCHROME_HC" -> {
+                        r += (1.0f * highlightTone).roundToInt()
+                        b -= (0.8f * shadowTone).roundToInt()
                     }
                 }
                 // Lightroom-inspired highlight recovery: a smooth shoulder starts
