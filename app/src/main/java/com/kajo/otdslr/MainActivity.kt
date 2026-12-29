@@ -160,7 +160,13 @@ private fun OtdslrEditor(
         processingDetail = "Detecting portrait, lighting and scene"
         val decision = PhotoSceneAnalyzer.analyze(bitmap)
         analysis = decision
-        appliedProfile = if (decision.look == "LEICA_PORTRAIT") "LEICA PORTRAIT" else "LEICA AUTO"
+        appliedProfile = when (decision.look) {
+            "LEICA_PORTRAIT" -> "LEICA PORTRAIT"
+            "LEICA_LANDSCAPE" -> "LEICA LANDSCAPE"
+            "LEICA_NIGHT" -> "LEICA NIGHT"
+            "LEICA_MONOCHROM" -> "LEICA MONOCHROM"
+            else -> "LEICA NATURAL"
+        }
         progress = 0.20f
         status = "Preparing Lightroom-style corrections"
         processingDetail = "Selecting a non-conflicting tone and color profile"
@@ -171,8 +177,11 @@ private fun OtdslrEditor(
                 processingDetail = when {
                     detail.contains("exposure", true) || detail.contains("temperature", true) -> "Auto exposure · White balance"
                     detail.contains("tone", true) || detail.contains("highlight", true) -> "Tone curve · Shadows · Highlights"
-                    detail.contains("portrait", true) -> "Skin-friendly contrast · Leica portrait color"
-                    detail.contains("camera color", true) -> "Leica-inspired color rendering"
+                    detail.contains("portrait", true) -> "Natural skin tone · Portrait contrast"
+                    detail.contains("landscape", true) -> "Landscape color · Tonal separation"
+                    detail.contains("night", true) -> "Low-light tone · Highlight protection"
+                    detail.contains("monochrom", true) -> "Black-and-white tone · Grayscale"
+                    detail.contains("natural", true) || detail.contains("camera color", true) -> "Natural color · Balanced rendering"
                     else -> detail
                 }
             }
