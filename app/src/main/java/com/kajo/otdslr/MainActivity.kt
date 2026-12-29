@@ -410,7 +410,7 @@ private fun OtdslrEditor(
                         }
                     }
                 },
-                enabled = !isProcessing && original != null && !hasMainApplied,
+                enabled = !isProcessing && (original == null || !hasMainApplied),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
