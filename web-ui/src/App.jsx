@@ -380,11 +380,11 @@ function App() {
         <div className="relight-title"><h1>Bring the<br/><em>light back.</em></h1><span>AI RELIGHT</span></div>
         <p className="view-copy">Natural fill-flash lighting, calculated from your photo. AI balances the subject with the existing scene instead of simply increasing brightness.</p>
         <div className={"preview-frame relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")}>
-          {currentImage ? <LivePreviewImage src={currentImage}/> : <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
+          {currentImage ? <LivePreviewImage src={currentImage}/> : <GlassButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></GlassButton>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{relightResult && !showOriginal ? "AI RELIGHT RESULT" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</GlassButton></div>}
           {relightAnalyzing && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Reading the light</b><small>Balancing subject and environment…</small></div>}
         </div>
-        <section className="relight-analysis-card auto-relight-card">
+        <section className="relight-analysis-card auto-relight-card" data-glass-host><GlassLayer material="clear" swell={false} pull={false}/>
           <div className="relight-mode-picker" role="group" aria-label="Relight strength">
             {[["Soft", "Gentle, subtle fill"], ["Realistic", "Balanced DSLR-style flash"], ["Strong", "More noticeable subject lift"]].map(([mode, description]) => <GlassButton key={mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing} aria-label={mode + ": " + description}><b>{mode}</b><small>{description}</small></GlassButton>)}
           </div>
@@ -404,7 +404,7 @@ function App() {
     </section>
     <nav className="bottom-nav" data-glass-host role="tablist" aria-label="Main sections"><GlassLens value={tab} orientation="horizontal"/>{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} role="tab" aria-selected={tab === name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}>{tab === name && <span className="nav-glass-highlight" data-glass-highlight aria-hidden="true"/>}<span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span></button>)}</nav>
     {menuOpen && <div className="modal-backdrop feature-backdrop" onClick={() => setMenuOpen(false)}>
-      <section className="feature-menu" onClick={event => event.stopPropagation()}>
+      <section className="feature-menu" data-glass-host onClick={event => event.stopPropagation()}><GlassLayer material="clear" swell={false} pull={false}/>
         <div className="modal-head"><div><p className="eyebrow">OTDSLR · PHOTO LAB</p><h2>Features</h2></div><GlassButton className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close"/></GlassButton></div>
         <p className="feature-intro">Everything you can do in your photo studio.</p>
         <div className="feature-list">
@@ -422,14 +422,14 @@ function App() {
       </section>
     </div>}
     {profileFamilyOpen && <div className={"modal-backdrop profile-family-backdrop " + familyTheme(profileFamilyOpen)} role="presentation" onClick={() => setProfileFamilyOpen("")}>
-       <section className="hasselblad-menu profile-family-menu" role="dialog" aria-modal="true" aria-label={profileFamilyOpen + " camera profiles"} onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape") setProfileFamilyOpen(""); }} tabIndex={-1}>
+       <section className="hasselblad-menu profile-family-menu" data-glass-host role="dialog" aria-modal="true" aria-label={profileFamilyOpen + " camera profiles"} onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape") setProfileFamilyOpen(""); }} tabIndex={-1}><GlassLayer material="clear" swell={false} pull={false}/>
          <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>{profileFamilyOpen}</h2></div><GlassButton className="icon-button" onClick={() => setProfileFamilyOpen("")} aria-label={"Close " + profileFamilyOpen + " profiles"}><Icon name="close"/></GlassButton></div>
          <p className="hasselblad-intro">Choose a rendering style. Each type is a separate profile; applying another look always starts from your original photo.</p>
          <div className="hasselblad-type-list">{(PROFILE_FAMILIES[profileFamilyOpen] || []).map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => chooseProfileType(item[0])}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span className="hasselblad-type-copy"><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
        </section>
      </div>}
     {toast && <div className="toast-message">{toast}</div>}
-    {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal" onClick={event => event.stopPropagation()}><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></GlassButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><GlassButton className="secondary-action" onClick={openDebug}>Refresh</GlassButton><GlassButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</GlassButton></div></section></div>}
+    {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal" data-glass-host onClick={event => event.stopPropagation()}><GlassLayer material="clear" swell={false} pull={false}/><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></GlassButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><GlassButton className="secondary-action" onClick={openDebug}>Refresh</GlassButton><GlassButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</GlassButton></div></section></div>}
   </main>;
 }
 
