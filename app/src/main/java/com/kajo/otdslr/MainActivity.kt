@@ -26,13 +26,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -169,38 +168,59 @@ class MainActivity : ComponentActivity() {
 
 private fun Modifier.liquidTouch(): Modifier = composed {
     val haptic = LocalHapticFeedback.current
+    val animationScope = rememberCoroutineScope()
     val press = remember { Animatable(0f) }
+    var touchPoint by remember { mutableStateOf(Offset.Zero) }
+
     this
         .graphicsLayer {
-            val scale = 1f - (press.value * 0.012f)
+            val scale = 1f - (press.value * 0.014f)
             scaleX = scale
             scaleY = scale
         }
         .drawWithContent {
             drawContent()
             if (press.value > 0.001f) {
+                // A touch-origin highlight makes the haptic and glass response
+                // feel like one event instead of two unrelated effects.
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.30f * press.value),
+                            Color(0xFFB9D8F5).copy(alpha = 0.12f * press.value),
+                            Color.Transparent
+                        ),
+                        center = touchPoint,
+                        radius = size.maxDimension * 1.15f
+                    )
+                )
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.34f * press.value),
-                            Color.White.copy(alpha = 0.04f * press.value),
-                            Color.Transparent
+                            Color.White.copy(alpha = 0.18f * press.value),
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.07f * press.value)
                         )
                     )
                 )
             }
         }
         .pointerInput(haptic) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                press.animateTo(1f, tween(90))
-                waitForUpOrCancellation(requireUnconsumed = false)
-                press.animateTo(0f, tween(260))
-            }
+            detectTapGestures(
+                onPress = { offset ->
+                    touchPoint = offset
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    animationScope.launch {
+                        press.animateTo(1f, tween(durationMillis = 105))
+                    }
+                    tryAwaitRelease()
+                    animationScope.launch {
+                        press.animateTo(0f, tween(durationMillis = 280))
+                    }
+                }
+            )
         }
 }
-
 @Composable
 private fun GlassPanel(
     modifier: Modifier = Modifier,
