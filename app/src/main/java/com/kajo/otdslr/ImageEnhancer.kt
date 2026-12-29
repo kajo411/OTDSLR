@@ -64,10 +64,10 @@ object ImageEnhancer {
         }
         val highlightRollOff = when {
             portrait -> 0.075f
-            night -> 0.085f
-            landscape -> 0.065f
-            monochrom -> 0.070f
-            else -> 0.055f
+            night -> 0.145f
+            landscape -> 0.095f
+            monochrom -> 0.085f
+            else -> 0.105f
         }
         val warmth = when {
             portrait -> 0.0014f
@@ -106,9 +106,38 @@ object ImageEnhancer {
                 g = (luma + (g - luma) * saturation).roundToInt().coerceIn(0, 255)
                 b = (luma + (b - luma) * saturation).roundToInt().coerceIn(0, 255)
 
-                // Restrained profile-specific color bias; monochrom stays neutral.
+                // Keep profile color bias restrained; monochrom stays neutral.
                 r = (r + warmth * 255f).roundToInt().coerceIn(0, 255)
                 b = (b - warmth * 150f).roundToInt().coerceIn(0, 255)
+
+                // Compress only the upper tonal range to tame bright lamps and glare.
+                // This can recover tone only where the source still contains pixel detail;
+                // already-clipped white pixels cannot be reconstructed.
+                val brightLuma = (54 * r + 183 * g + 19 * b + 128) shr 8
+                if (brightLuma > 188) {
+                    val t = ((brightLuma - 188f) / 67f).coerceIn(0f, 1f)
+                    val compressed = brightLuma - (t * t * 30f)
+                    val scale = (compressed / brightLuma.coerceAtLeast(1)).coerceIn(0.78f, 1f)
+                    r = (r * scale).roundToInt().coerceIn(0, 255)
+                    g = (g * scale).roundToInt().coerceIn(0, 255)
+                    b = (b * scale).roundToInt().coerceIn(0, 255)
+                }
+
+                // Protect recognizable skin hues from excessive brightening or whitening.
+                // Blend gently with the source rather than applying a beauty/skin filter.
+                val sourceR = Color.red(pixel)
+                val sourceG = Color.green(pixel)
+                val sourceB = Color.blue(pixel)
+                if (isLikelySkin(sourceR, sourceG, sourceB)) {
+                    val sourceLuma = (54 * sourceR + 183 * sourceG + 19 * sourceB + 128) shr 8
+                    val outputLuma = (54 * r + 183 * g + 19 * b + 128) shr 8
+                    if (outputLuma > sourceLuma + 12) {
+                        val blend = 0.32f
+                        r = (r * (1f - blend) + sourceR * blend).roundToInt().coerceIn(0, 255)
+                        g = (g * (1f - blend) + sourceG * blend).roundToInt().coerceIn(0, 255)
+                        b = (b * (1f - blend) + sourceB * blend).roundToInt().coerceIn(0, 255)
+                    }
+                }
                 row[x] = Color.argb(alpha, r, g, b)
             }
             output.setPixels(row, 0, source.width, 0, y, source.width, 1)
@@ -119,6 +148,13 @@ object ImageEnhancer {
         }
         onProgress(0.98f, "Finalizing image")
         return output
+    }
+
+    private fun isLikelySkin(r: Int, g: Int, b: Int): Boolean {
+        return r > 65 && g > 30 && r > g && g >= b &&
+            (r - g) > 8 && (g - b) > 4 &&
+            r.toFloat() / (g + 1) in 1.03f..1.85f &&
+            g.toFloat() / (b + 1) in 1.02f..2.1f
     }
 
     private fun buildToneLut(
