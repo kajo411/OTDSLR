@@ -22,7 +22,6 @@ Gemini Nano can understand multimodal image inputs and produce text on supported
 ## Device compatibility notes
 - Gemini Nano availability is checked at runtime; merely having an AICore package installed is not sufficient.
 - Google documents POCO X8 Pro among supported devices for Gemini Nano 2 direct model access. Actual availability can still depend on RAM, Android/AICore configuration, and model provisioning.
-- Gemini Nano support is determined by the official runtime status API; OTDSLR does not inspect bootloader state.
 - Xiaomi Camera Engine SDK access requires the developer application/service approval process. Detecting Xiaomi's camera app does not grant SDK access.
 - GPU/Vulkan detection is a capability hint, not proof that a specific model is accelerated. NPU support must be verified with a compatible delegate and on-device benchmark.
 
