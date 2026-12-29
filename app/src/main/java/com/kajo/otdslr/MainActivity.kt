@@ -1028,7 +1028,7 @@ private fun OtdslrEditor(
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF228303B), Color(0xF20A0B0D)))).statusBarsPadding().navigationBarsPadding().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Photo Preview", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        TextButton(onClick = { showPreview = false }, modifier = Modifier.clip(CircleShape)
+                        TextButton(onClick = { showPreview = false }, modifier = Modifier.liquidTouch().clip(CircleShape)
                         .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.055f))))
                         .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f))), CircleShape)) { Text("Close", color = Gold) }
                     }
