@@ -285,6 +285,71 @@ private fun GlassPanel(
         }
     )
 }
+
+@Composable
+private fun GlassTabs(
+    options: List<String>,
+    selected: String,
+    onSelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 42.dp
+) {
+    val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
+    val animatedIndex by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = tween(durationMillis = 430),
+        label = "glass-tab-lens"
+    )
+    BoxWithConstraints(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.075f))
+            .border(1.dp, Color.White.copy(alpha = 0.19f), CircleShape)
+            .padding(3.dp)
+            .height(height)
+    ) {
+        val segmentWidth = maxWidth / options.size
+        Box(
+            Modifier
+                .offset(x = segmentWidth * animatedIndex)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.31f),
+                            Color(0xFFB9D8F5).copy(alpha = 0.17f),
+                            Color.White.copy(alpha = 0.10f)
+                        )
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.40f), CircleShape)
+        )
+        Row(Modifier.fillMaxSize()) {
+            options.forEach { option ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable { onSelected(option) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        option,
+                        color = if (option == selected) Color.White else Color.White.copy(alpha = 0.62f),
+                        fontWeight = if (option == selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun OtdslrEditor(
     loadPhoto: suspend (Uri) -> Bitmap?,
@@ -594,57 +659,45 @@ private fun OtdslrEditor(
                 Spacer(Modifier.height(8.dp))
             }
             if (original != null && enhanced != null && !hasBwApplied) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("Auto", "Portrait", "Digicam").forEach { mode ->
-                        val selected = when (mode) {
-                            "Auto" -> !portraitMode && !digicamMode
-                            "Portrait" -> portraitMode
-                            else -> digicamMode
+                GlassTabs(
+                    options = listOf("Auto", "Portrait", "Digicam"),
+                    selected = when {
+                        portraitMode -> "Portrait"
+                        digicamMode -> "Digicam"
+                        else -> "Auto"
+                    },
+                    onSelected = { mode ->
+                        val source = original ?: return@GlassTabs
+                        if (isProcessing) return@GlassTabs
+                        val choosePortrait = mode == "Portrait"
+                        val chooseDigicam = mode == "Digicam"
+                        if (choosePortrait == portraitMode && chooseDigicam == digicamMode) return@GlassTabs
+                        portraitPreviewJob?.cancel()
+                        portraitPreview?.recycle()
+                        portraitPreview = null
+                        portraitMode = choosePortrait
+                        digicamMode = chooseDigicam
+                        scope.launch {
+                            isProcessing = true
+                            progress = 0f
+                            status = when {
+                                choosePortrait -> "Preparing Portrait Mode"
+                                chooseDigicam -> "Preparing Digicam Look"
+                                else -> "Returning To Auto"
+                            }
+                            processingDetail = "Selecting The Best Scene Profile"
+                            try {
+                                processPhoto(source, forcePortrait = choosePortrait, forceDigicam = chooseDigicam, digicamStyle = digicamStyle)
+                            } catch (error: Exception) {
+                                status = error.message ?: "Profile Selection Failed"
+                            } finally {
+                                isProcessing = false
+                            }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                val source = original ?: return@OutlinedButton
-                                if (isProcessing) return@OutlinedButton
-                                val choosePortrait = mode == "Portrait"
-                                val chooseDigicam = mode == "Digicam"
-                                if (choosePortrait == portraitMode && chooseDigicam == digicamMode) return@OutlinedButton
-                                portraitPreviewJob?.cancel()
-                                portraitPreview?.recycle()
-                                portraitPreview = null
-                                portraitMode = choosePortrait
-                                digicamMode = chooseDigicam
-                                scope.launch {
-                                    isProcessing = true
-                                    progress = 0f
-                                    status = when {
-                                        choosePortrait -> "Preparing Portrait Mode"
-                                        chooseDigicam -> "Preparing Digicam Look"
-                                        else -> "Returning To Auto"
-                                    }
-                                    processingDetail = "Selecting The Best Scene Profile"
-                                    try {
-                                        processPhoto(
-                                            source,
-                                            forcePortrait = choosePortrait,
-                                            forceDigicam = chooseDigicam,
-                                            digicamStyle = digicamStyle
-                                        )
-                                    }
-                                    catch (error: Exception) { status = error.message ?: "Profile Selection Failed" }
-                                    finally { isProcessing = false }
-                                }
-                            },
-                            enabled = !isProcessing,
-                            modifier = Modifier.weight(1f).height(44.dp).liquidTouch(),
-                            shape = RoundedCornerShape(24.dp),
-                            border = BorderStroke(1.dp, if (selected) Gold.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.18f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (selected) Gold.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.035f),
-                                contentColor = if (selected) Gold else Color.White.copy(alpha = 0.72f)
-                            )
-                        ) { Text(mode, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) }
-                    }
-                }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    height = 44.dp
+                )
             }
             if (digicamMode && enhanced != null && !hasBwApplied) {
                 GlassPanel(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
@@ -655,40 +708,30 @@ private fun OtdslrEditor(
                             Text("MEITU-INSPIRED", color = Muted, style = MaterialTheme.typography.labelSmall)
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("CCD", "FLASH", "Y2K").forEach { style ->
-                                val selected = digicamStyle == style
-                                OutlinedButton(
-                                    onClick = {
-                                        if (selected || isProcessing) return@OutlinedButton
-                                        digicamStyle = style
-                                        val source = original ?: return@OutlinedButton
-                                        scope.launch {
-                                            isProcessing = true
-                                            progress = 0f
-                                            status = "Applying ${style} Digicam Look"
-                                            processingDetail = "Rendering Compact-Camera Color Response"
-                                            try {
-                                                processPhoto(source, forceDigicam = true, digicamStyle = style)
-                                            } catch (error: Exception) {
-                                                status = error.message ?: "Digicam Look Failed"
-                                            } finally {
-                                                isProcessing = false
-                                            }
-                                        }
-                                    },
-                                    enabled = !isProcessing,
-                                    modifier = Modifier.weight(1f).height(42.dp).liquidTouch(),
-                                    shape = RoundedCornerShape(18.dp),
-                                    border = BorderStroke(1.dp, if (selected) Gold.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.16f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = if (selected) Gold.copy(alpha = 0.17f) else Color.White.copy(alpha = 0.035f),
-                                        contentColor = if (selected) Gold else Color.White.copy(alpha = 0.72f)
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-                                ) { Text(style, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) }
-                            }
-                        }
+                        GlassTabs(
+                            options = listOf("CCD", "FLASH", "Y2K"),
+                            selected = digicamStyle,
+                            onSelected = { style ->
+                                if (style == digicamStyle || isProcessing) return@GlassTabs
+                                digicamStyle = style
+                                val source = original ?: return@GlassTabs
+                                scope.launch {
+                                    isProcessing = true
+                                    progress = 0f
+                                    status = "Applying ${style} Digicam Look"
+                                    processingDetail = "Rendering Compact-Camera Color Response"
+                                    try {
+                                        processPhoto(source, forceDigicam = true, digicamStyle = style)
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Digicam Look Failed"
+                                    } finally {
+                                        isProcessing = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 42.dp
+                        )
                         Text(
                             when (digicamStyle) {
                                 "FLASH" -> "Direct-flash contrast · crisp highlights · compact-camera feel"
@@ -711,63 +754,45 @@ private fun OtdslrEditor(
                             Text("MEITU-INSPIRED", color = Muted, style = MaterialTheme.typography.labelSmall)
                         }
                         Spacer(Modifier.height(9.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("Soft Blur", "Natural", "Hasselblad Blur").forEach { preset ->
-                                val selected = portraitPreset == preset
-                                OutlinedButton(
-                                    onClick = {
-                                        if (selected || isProcessing) return@OutlinedButton
-                                        portraitPreset = preset
-                                        val base = enhanced ?: return@OutlinedButton
-                                        portraitPreviewJob?.cancel()
-                                        portraitPreviewJob = scope.launch {
-                                            isProcessing = true
-                                            status = "Rendering Portrait"
-                                            processingDetail = "Refining Subject And Background Separation"
-                                            try {
-                                                val scale = minOf(1f, 900f / maxOf(base.width, base.height))
-                                                val preview = if (scale < 1f) Bitmap.createScaledBitmap(
-                                                    base, (base.width * scale).toInt().coerceAtLeast(1),
-                                                    (base.height * scale).toInt().coerceAtLeast(1), true
-                                                ) else base.copy(Bitmap.Config.ARGB_8888, true)
-                                                val applied = withContext(Dispatchers.Default) {
-                                                    PortraitBokeh.applyInPlace(preview, portraitBlurStrength(preset))
-                                                }
-                                                if (applied && portraitMode && portraitPreset == preset) {
-                                                    portraitPreview?.takeIf { it !== base }?.recycle()
-                                                    portraitPreview = preview
-                                                } else {
-                                                    preview.recycle()
-                                                    if (!applied) {
-                                                        status = "Portrait Subject Not Detected"
-                                                        processingDetail = "Keeping The Edited Photo Unblurred"
-                                                    }
-                                                }
-                                            } finally {
-                                                isProcessing = false
+                        GlassTabs(
+                            options = listOf("Soft Blur", "Natural", "Hasselblad Blur"),
+                            selected = portraitPreset,
+                            onSelected = { preset ->
+                                if (preset == portraitPreset || isProcessing) return@GlassTabs
+                                portraitPreset = preset
+                                val base = enhanced ?: return@GlassTabs
+                                portraitPreviewJob?.cancel()
+                                portraitPreviewJob = scope.launch {
+                                    isProcessing = true
+                                    status = "Rendering Portrait"
+                                    processingDetail = "Refining Subject And Background Separation"
+                                    try {
+                                        val scale = minOf(1f, 900f / maxOf(base.width, base.height))
+                                        val preview = if (scale < 1f) Bitmap.createScaledBitmap(
+                                            base, (base.width * scale).toInt().coerceAtLeast(1),
+                                            (base.height * scale).toInt().coerceAtLeast(1), true
+                                        ) else base.copy(Bitmap.Config.ARGB_8888, true)
+                                        val applied = withContext(Dispatchers.Default) {
+                                            PortraitBokeh.applyInPlace(preview, portraitBlurStrength(preset))
+                                        }
+                                        if (applied && portraitMode && portraitPreset == preset) {
+                                            portraitPreview?.takeIf { it !== base }?.recycle()
+                                            portraitPreview = preview
+                                        } else {
+                                            preview.recycle()
+                                            if (!applied) {
+                                                status = "Portrait Subject Not Detected"
+                                                processingDetail = "Keeping The Edited Photo Unblurred"
                                             }
                                         }
-                                    },
-                                    enabled = !isProcessing,
-                                    modifier = Modifier.weight(1f).heightIn(min = 42.dp).liquidTouch(),
-                                    shape = RoundedCornerShape(15.dp),
-                                    border = BorderStroke(1.dp, if (selected) Gold.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.16f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = if (selected) Gold.copy(alpha = 0.17f) else Color.White.copy(alpha = 0.035f),
-                                        contentColor = if (selected) Gold else Color.White.copy(alpha = 0.72f)
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 3.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        preset,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)
-                                    )
+                                    } finally {
+                                        isProcessing = false
+                                    }
                                 }
-                            }
-                        }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 42.dp
+                        )
                         Text(
                             when (portraitPreset) {
                                 "Soft Blur" -> "Gentle background separation · subtle falloff"
@@ -956,13 +981,13 @@ private fun OtdslrEditor(
                             contentScale = ContentScale.Fit
                         )
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f)))).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.10f))), CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("Before", "After").forEach { mode ->
-                            Surface(onClick = { previewMode = mode; zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f), shape = CircleShape, color = if (previewMode == mode) Color.White.copy(alpha = 0.22f) else Color.Transparent) {
-                                Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text(mode, color = Color.White, fontWeight = if (previewMode == mode) FontWeight.Bold else FontWeight.Normal) }
-                            }
-                        }
-                    }
+                    GlassTabs(
+                        options = listOf("Before", "After"),
+                        selected = previewMode,
+                        onSelected = { mode -> previewMode = mode; zoom = 1f; panX = 0f; panY = 0f },
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp),
+                        height = 44.dp
+                    )
                     Text("Pinch To Zoom", color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 10.dp, bottom = 20.dp))
                 }
             }
