@@ -2,18 +2,28 @@ package com.kajo.otdslr
 
 import android.graphics.Bitmap
 
+data class PhotoEditResult(
+    val bitmap: Bitmap,
+    val personBokehApplied: Boolean
+)
+
 /**
- * Quota-free photo pipeline. All processing runs on the Android device.
+ * Quota-free photo pipeline.
  *
- * The current pipeline applies a restrained camera-inspired color grade and
- * attempts person-aware background softening. It does not use generative AI.
+ * ML Kit selfie segmentation is the actual on-device ML inference in this
+ * pipeline. It creates a person mask for optional background softening.
+ * Camera looks are a separate deterministic color grade; no generative
+ * image model, depth-estimation model, or super-resolution model is used.
  */
 object LocalPhotoEditor {
-    fun edit(source: Bitmap, look: String): Bitmap {
+    fun edit(source: Bitmap, look: String): PhotoEditResult {
         val result = ImageEnhancer.enhance(source, look)
-        // Segmentation is an optional enhancement: if the local model is not
-        // ready or cannot confidently detect a person, keep the color edit.
-        runCatching { PortraitBokeh.applyInPlace(result, strength = 0.38f) }
-        return result
+        val bokehApplied = runCatching {
+            PortraitBokeh.applyInPlace(result, strength = 0.38f)
+        }.getOrDefault(false)
+        return PhotoEditResult(
+            bitmap = result,
+            personBokehApplied = bokehApplied
+        )
     }
 }
