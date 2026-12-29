@@ -395,7 +395,36 @@ private fun OtdslrEditor(
                                     try {
                                         chatGptAccount = ChatGPTPlanClient.signIn(activity)
                                         chatGptConnected = true
-                                        status = "ChatGPT connected. Your next photo will use Maximum AI Mode."
+                                        val pendingPhoto = original
+                                        if (pendingPhoto != null) {
+                                            selectedTab = 0
+                                            isProcessing = true
+                                            showOriginal = false
+                                            status = "ChatGPT connected · analyzing your photo…"
+                                            try {
+                                                val ai = ChatGPTPlanClient.analyzePhoto(
+                                                    context, pendingPhoto, AiPromptBuilder.build("AUTO"))
+                                                val decision = SceneDecision(
+                                                    ai.scene, ai.look, ai.reason, true, ai.prompt, "CHATGPT"
+                                                )
+                                                analysis = decision
+                                                status = "Applying ${decision.look} to your ${decision.scene.lowercase()}…"
+                                                enhanced = withContext(Dispatchers.Default) {
+                                                    LocalPhotoEditor.edit(
+                                                        pendingPhoto, decision.look, decision.prompt
+                                                    ).bitmap
+                                                }
+                                                status = "Done · ChatGPT chose ${decision.look}"
+                                            } catch (processingError: Exception) {
+                                                status = processingError.message
+                                                    ?: "ChatGPT connected, but photo processing failed. Tap Process to retry."
+                                            } finally {
+                                                isProcessing = false
+                                            }
+                                        } else {
+                                            selectedTab = 0
+                                            status = "ChatGPT connected · choose a photo and processing will start automatically."
+                                        }
                                     } catch (error: Exception) {
                                         status = error.message ?: "ChatGPT sign-in failed"
                                     } finally { isConnectingChatGpt = false }
