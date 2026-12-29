@@ -227,6 +227,11 @@ function App() {
       ? { description: "AI will inspect the photo and choose the most suitable profile from this family. Nothing is applied until you press Apply Look.", source: LOOK_GUIDES[inspectedFamilyName].source, url: LOOK_GUIDES[inspectedFamilyName].url }
       : (LOOK_GUIDES[inspectedLook] || LOOK_GUIDES.Auto);
   const inspectedDisplayName = inspectedFamilyType ? inspectedFamilyName + " · " + inspectedFamilyType[1] : inspectedLook.startsWith("AI_") ? inspectedFamilyName + " · AI Select" : inspectedLook;
+  const appliedFamilyName = appliedLook.startsWith("HASSELBLAD_") ? "Hasselblad" : appliedLook.startsWith("NIKON_Z9_") ? "Nikon Z9" : appliedLook.startsWith("LEICA_CAMERA_") ? "Leica" : "";
+  const inspectedIsApplied = !!appliedLook && (appliedLook === inspectedLook ||
+    (inspectedLook === "AI_HASSELBLAD" && appliedFamilyName === "Hasselblad") ||
+    (inspectedLook === "AI_NIKON_Z9" && appliedFamilyName === "Nikon Z9") ||
+    (inspectedLook === "AI_LEICA" && appliedFamilyName === "Leica"));
 
 
   useEffect(() => { try { localStorage.setItem("otdslr.selectedLook", look); } catch (_) {} }, [look]);
@@ -247,7 +252,6 @@ function App() {
   function navigateTo(nextTab) {
     if (nextTab === tab) return;
     if (nextTab === "Relight") {
-      if (busy) { notify("Wait for the current photo process to finish"); return; }
       cancelRelightPreview();
       setRelight(0);
       relightValue.current = 0;
@@ -280,7 +284,7 @@ function App() {
     log("REACT", "Fresh React editor mounted");
     window.otdslr = {
       onNativeReady: () => { setBridgeReady(true); log("BRIDGE", "Native bridge ready"); },
-      onBusy: data => setBusy(!!(data && data.busy)),
+      onBusy: data => { const active = !!(data && data.busy); setBusy(active); if (active) { setProgress(value => Math.max(value, 0.02)); setProgressText(value => value === "Complete" ? "Preparing photo" : value); } },
       onPhotoSelected: data => {
         if (!data || !data.dataUrl) return;
         if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current); relightFrame.current = null; relightValue.current = 0; setOriginal(data.dataUrl); setEditResult(""); setAppliedLook(""); setExportInfo(null); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
@@ -292,7 +296,7 @@ function App() {
       onRelightAnalyzed: data => { setRelightAnalyzing(false); setRelightAnalyzed(true); setRelightMask(data && data.maskOverlay || ""); setRelightMaskApplied(true); log("RELIGHT_ANALYSIS", "Scene profile ready; subjectMask=" + !!(data && data.hasSubjectMask)); },
       onRelightAnalysisError: data => { setRelightAnalyzing(false); notify(data && data.message || "Photo analysis failed. Previous valid mask retained."); log("RELIGHT_ANALYSIS_ERROR", data && data.message || "Unknown analysis error"); },
       onPhotoApplied: data => {
-        if (data && data.dataUrl) { setEditResult(data.dataUrl); setAppliedLook(data.look || ""); setExportInfo(null); setResultMode("Edit"); }
+        if (data && data.dataUrl) { setEditResult(data.dataUrl); setAppliedLook(data.look || ""); setInspectedLook(data.look || "Auto"); setLook(data.look || "Auto"); setExportInfo(null); setResultMode("Edit"); }
 
         setShowOriginal(false); setProgress(1); setProgressText("Complete");
         setSaved(false); if (!data || data.look !== "Dynamic Relight") notify("Your camera look is ready");
@@ -358,10 +362,10 @@ function App() {
     log("PROCESS", "Apply pressed; look=" + value); native("applyPhoto", value);
   }
   function applyInspectedLook() {
-    if (!hasPhoto || busy) return;
+    if (!hasPhoto || busy || inspectedIsApplied) return;
     const value = inspectedLook;
     selectLook(value);
-    setTab("Edit");
+    setAppliedLook("");
     setProgress(0.02); setProgressText("Preparing photo");
     log("PROCESS", "Look detail Apply pressed; look=" + value);
     native("applyPhoto", value);
@@ -449,11 +453,11 @@ function App() {
     <section className="content" key={tab} onTouchStart={beginPageSwipe} onTouchEnd={finishPageSwipe}>
       {tab === "Edit" && <section className="edit-view">
         <div className="intro-row"><div><p className="eyebrow">ONE-TAP PHOTO STUDIO</p><h1>Give every photo<br/><em>a camera's touch.</em></h1></div><div className="version-mark">01 <span>/ 04</span></div></div>
-        <div className={"preview-frame edit-preview " + (hasPhoto ? "has-photo" : "empty-preview")} onTouchStart={touchStart} onTouchMove={touchMove}>
+        <div className={"preview-frame edit-preview relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")} onTouchStart={touchStart} onTouchMove={touchMove}>
           {currentImage ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
             <AppButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></AppButton>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{editResult && !showOriginal ? "EDITED PREVIEW" : "ORIGINAL PHOTO"}</span><AppButton className="preview-action" onClick={() => setZoom(1)}>RESET</AppButton></div>}
-          {hasPhoto && editResult && <AppButton className="edit-compare" aria-label={showOriginal ? "Show edited photo" : "Show original photo"} onClick={() => setShowOriginal(value => !value)}><span className={showOriginal ? "compare-active" : ""}>Before</span><i>/</i><span className={!showOriginal ? "compare-active" : ""}>After</span></AppButton>}
+          {hasPhoto && editResult && <div className="preview-compare" role="group" aria-label="Compare original and edited photo"><AppButton className={"compare-segment " + (showOriginal ? "active" : "")} aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>BEFORE</AppButton><AppButton className={"compare-segment " + (!showOriginal ? "active" : "")} aria-pressed={!showOriginal} onClick={() => setShowOriginal(false)}>AFTER</AppButton></div>}
           {busy && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Developing your photo</b><small>{progressText}</small></div>}
         </div>
         <div className="applied-look-status">
@@ -492,7 +496,7 @@ function App() {
         </section>
         <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzing ? "AI LIGHTING ANALYSIS IN PROGRESS" : "NATURAL FILL · ORIGINAL DETAIL PRESERVED"}</span><AppButton className="secondary-action" disabled={!hasPhoto || busy || relightAnalyzing} onClick={resetPhoto}>Reset photo</AppButton></div>
       </section>}
-      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key="preset-counter"><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Choose a look to read what it does. Your photo will not change until you tap Apply Look.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => { const value = PROFILE_FAMILIES[item[0]] ? "AI_" + (item[0] === "Nikon Z9" ? "NIKON_Z9" : item[0].toUpperCase()) : item[0]; const selected = inspectedLook === value; return <AppButton key={item[0]} className={"catalog-card " + familyTheme(item[0]) + (selected ? " chosen" : "")} aria-pressed={selected} onClick={() => { pulseHaptic(); setInspectedLook(value); }}><span className={"catalog-photo look-preview-" + index}><LookArtwork index={index}/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{selected ? <><Icon name="check"/> DETAILS SHOWN</> : "VIEW DETAILS"}</span></AppButton>; })}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL LOOKS</p><section className="look-detail-card" aria-live="polite"><div className="look-detail-head"><div><p className="eyebrow">LOOK DESCRIPTION</p><h2>{inspectedDisplayName}</h2></div><span className="look-detail-tag">NOT APPLIED</span></div><p className="look-detail-copy">{inspectedGuide.description}</p><div className="look-source"><span>SOURCE</span>{inspectedGuide.url ? <a href={inspectedGuide.url} target="_blank" rel="noreferrer">{inspectedGuide.source} ↗</a> : <b>{inspectedGuide.source}</b>}</div><AppButton className="main-action look-detail-apply" onClick={applyInspectedLook} disabled={!hasPhoto || busy}><Icon name="sparkle"/>{busy ? "Processing…" : "Apply Look"}</AppButton>{!hasPhoto && <small className="look-detail-note">Choose a photo in the Edit tab first. This selection is only a description preview.</small>}</section></section>}
+      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key="preset-counter"><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Choose a camera family or a single look. Review its profile, then apply it without leaving this page.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => { const value = PROFILE_FAMILIES[item[0]] ? "AI_" + (item[0] === "Nikon Z9" ? "NIKON_Z9" : item[0].toUpperCase()) : item[0]; const selected = inspectedLook === value || (value.startsWith("AI_") && ((value === "AI_HASSELBLAD" && inspectedFamilyName === "Hasselblad") || (value === "AI_NIKON_Z9" && inspectedFamilyName === "Nikon Z9") || (value === "AI_LEICA" && inspectedFamilyName === "Leica"))); const familyApplied = value === "AI_HASSELBLAD" && appliedFamilyName === "Hasselblad" || value === "AI_NIKON_Z9" && appliedFamilyName === "Nikon Z9" || value === "AI_LEICA" && appliedFamilyName === "Leica"; const isApplied = appliedLook === value || familyApplied; return <AppButton key={item[0]} className={"catalog-card " + familyTheme(item[0]) + (selected ? " chosen" : "")} aria-pressed={selected} onClick={() => { pulseHaptic(); setInspectedLook(value); }}><span className={"catalog-photo look-preview-" + index}><LookArtwork index={index}/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{isApplied ? <><Icon name="check"/> APPLIED</> : selected ? <><Icon name="check"/> DETAILS SHOWN</> : "VIEW DETAILS"}</span></AppButton>; })}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL LOOKS</p><section className="look-detail-card" aria-live="polite"><div className="look-detail-head"><div><p className="eyebrow">LOOK DESCRIPTION</p><h2>{inspectedDisplayName}</h2></div><span className={"look-detail-tag " + (inspectedIsApplied ? "is-applied" : "")}>{inspectedIsApplied ? "APPLIED" : "NOT APPLIED"}</span></div><AppButton className="main-action look-detail-apply" onClick={applyInspectedLook} disabled={!hasPhoto || busy || inspectedIsApplied}><Icon name="sparkle"/>{inspectedIsApplied ? "Applied to photo" : busy ? "Applying…" : "Apply Look"}</AppButton>{PROFILE_FAMILIES[inspectedFamilyName] && <div className="profile-variant-section"><div className="profile-variant-heading"><b>{inspectedFamilyName} profiles</b><small>{PROFILE_FAMILIES[inspectedFamilyName].length} variants available</small></div><div className="profile-variant-list">{PROFILE_FAMILIES[inspectedFamilyName].map(([id, name, description]) => <AppButton key={id} className={"profile-variant-row " + (inspectedLook === id ? "selected" : "")} onClick={() => setInspectedLook(id)}><span><b>{name}</b><small>{description}</small></span><em>{appliedLook === id ? "APPLIED" : inspectedLook === id ? "SELECTED" : "VIEW"}</em></AppButton>)}</div></div>}<p className="look-detail-copy">{inspectedGuide.description}</p><div className="look-source"><span>SOURCE</span>{inspectedGuide.url ? <a href={inspectedGuide.url} target="_blank" rel="noreferrer">{inspectedGuide.source} ↗</a> : <b>{inspectedGuide.source}</b>}</div>{!hasPhoto && <small className="look-detail-note">Choose a photo in the Edit tab first. You can explore profiles before applying one.</small>}</section></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details export-metadata"><div><span>PRESET USED</span><b>{exportInfo ? displayLookName(exportInfo.lookName) : "Reading preset…"}</b></div><div><span>FILE TYPE</span><b>{exportInfo ? exportInfo.fileType + " · Quality 100" : "JPEG"}</b></div><div><span>MEGAPIXELS</span><b>{exportInfo ? Number(exportInfo.megapixels).toFixed(1) + " MP" : "—"}</b></div><div><span>FILE SIZE</span><b>{exportInfo ? (Number(exportInfo.sizeBytes) / (1024 * 1024)).toFixed(2) + " MB" : "Calculating…"}</b></div><div><span>RESOLUTION</span><b>{exportInfo ? exportInfo.width + " × " + exportInfo.height : "—"}</b></div><div><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b></div></div><AppButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</AppButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
     <nav className="bottom-nav"  role="tablist" aria-label="Main sections">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} role="tab" aria-selected={tab === name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span></button>)}</nav>
@@ -514,6 +518,7 @@ function App() {
         </div>
       </section>
     </div>}
+    {busy && <div className="process-toast" role="status" aria-live="polite"><div className="process-toast-top"><span><i/> APPLYING CAMERA LOOK</span><b>{Math.round(progress * 100)}%</b></div><div className="process-toast-track"><i style={{width: Math.max(3, progress * 100) + "%"}}/></div><small>{progressText || "Preparing photo"} · You can keep exploring other tabs</small></div>}
     {toast && <div className="toast-message">{toast}</div>}
     {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal"  onClick={event => event.stopPropagation()}><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><AppButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></AppButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><AppButton className="secondary-action" onClick={openDebug}>Refresh</AppButton><AppButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</AppButton></div></section></div>}
   </main>;
