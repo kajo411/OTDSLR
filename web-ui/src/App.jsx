@@ -1,4 +1,6 @@
 import React, { Component, useEffect, useRef, useState } from "react";
+import { GlassLayer } from "./liquid-glass/glass-layer";
+import { GlassLens } from "./liquid-glass/glass-lens";
 
 const LOOKS = [
   ["Auto", "Reads the scene and chooses a balanced camera profile automatically."], ["Natural", "True-to-life color, gentle contrast, and preserved skin tones."], ["Portrait", "Soft, flattering tones with natural-looking subject separation."],
@@ -45,12 +47,12 @@ function log(level, message) {
 }
 
 function GlassButton(props) {
-  const move = event => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty("--px", (event.clientX - rect.left) + "px");
-    event.currentTarget.style.setProperty("--py", (event.clientY - rect.top) + "px");
-  };
-  return <button type="button" className={"glass-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} onPointerMove={move} disabled={props.disabled} aria-label={props["aria-label"]}>{props.children}</button>;
+  const selected = !!props["aria-selected"];
+  return <button type="button" data-glass-host="" role={props.role} aria-selected={props["aria-selected"]} className={"glass-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} disabled={props.disabled} aria-label={props["aria-label"]}>
+    <GlassLayer material="clear" pull swell />
+    {selected && <span className="glass-option-highlight" data-glass-highlight aria-hidden="true"/>}
+    {props.children}
+  </button>;
 }
 
 function Icon({ name }) {
@@ -359,14 +361,14 @@ function App() {
         <div className="intro-row"><div><p className="eyebrow">ONE-TAP PHOTO STUDIO</p><h1>Give every photo<br/><em>a camera's touch.</em></h1></div><div className="version-mark">01 <span>/ 04</span></div></div>
         <div className={"preview-frame " + (hasPhoto ? "has-photo" : "empty-preview")} onTouchStart={touchStart} onTouchMove={touchMove}>
           {currentImage ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
-            <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
+            <GlassButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></GlassButton>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{editResult && !showOriginal ? "EDITED PREVIEW" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setZoom(1)}>RESET VIEW</GlassButton></div>}
           {hasPhoto && editResult && <GlassButton className="compare-button" onClick={() => setShowOriginal(value => !value)}><Icon name="compare"/>{showOriginal ? "SHOW RESULT" : "BEFORE"}</GlassButton>}
           {busy && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Developing your photo</b><small>{progressText}</small></div>}
         </div>
         <div className="look-section">
           <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
-          <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + familyTheme(item[0]) + " " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => PROFILE_FAMILIES[item[0]] ? openProfileFamily(item[0]) : selectLook(item[0])}><span className={"look-dot tone-" + index}/><span className="look-pill-label">{item[0] === "Monochrom" ? "Mono" : item[0]}</span></GlassButton>)}</div>
+          <div className="look-strip" data-no-tab-swipe data-glass-host role="tablist" aria-label="Camera looks" onScroll={handleLookScroll}><GlassLens value={activeFamilyName || look} orientation="horizontal"/>{LOOKS.map((item, index) => { const selected = PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]; return <GlassButton key={item[0]} role="tab" aria-selected={selected} className={"look-pill " + familyTheme(item[0]) + " " + (selected ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => PROFILE_FAMILIES[item[0]] ? openProfileFamily(item[0]) : selectLook(item[0])}><span className={"look-dot tone-" + index}/><span className="look-pill-label">{item[0] === "Monochrom" ? "Mono" : item[0]}</span></GlassButton>; })}</div>
           <div className="look-caption"><span>{activeLook[1]}</span><span>SUBTLE · NATURAL · DETAIL PRESERVED</span></div>
         </div>
         {busy && <div className="progress-block"><div className="progress-track"><i style={{width: Math.max(2, progress * 100) + "%"}}/></div><div><span>{progressText}</span><b>{Math.round(progress * 100)}%</b></div></div>}
@@ -400,7 +402,7 @@ function App() {
       {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + familyTheme(item[0]) + " " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {if(PROFILE_FAMILIES[item[0]]){openProfileFamily(item[0]);}else{selectLook(item[0]);setTab("Edit");}}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? <><Icon name="check"/> SELECTED</> : PROFILE_FAMILIES[item[0]] ? "CHOOSE TYPE" : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{resultMode === "Relight" && relightResult ? "RELIGHT VERSION" : editResult ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
-    <nav className="bottom-nav">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
+    <nav className="bottom-nav" data-glass-host role="tablist" aria-label="Main sections"><GlassLens value={tab} orientation="horizontal"/>{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} role="tab" aria-selected={tab === name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}>{tab === name && <span className="nav-glass-highlight" data-glass-highlight aria-hidden="true"/>}<span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span></button>)}</nav>
     {menuOpen && <div className="modal-backdrop feature-backdrop" onClick={() => setMenuOpen(false)}>
       <section className="feature-menu" onClick={event => event.stopPropagation()}>
         <div className="modal-head"><div><p className="eyebrow">OTDSLR · PHOTO LAB</p><h2>Features</h2></div><GlassButton className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close"/></GlassButton></div>
