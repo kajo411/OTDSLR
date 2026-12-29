@@ -1,6 +1,8 @@
 package com.kajo.otdslr
 
 import android.content.ContentValues
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -51,6 +53,8 @@ class MainActivity : ComponentActivity() {
     private val pageReady = AtomicBoolean(false)
     private val reactReady = mutableStateOf(false)
     private val startupMessage = mutableStateOf("Starting OTDSLR…")
+    private val debugLines = mutableListOf<String>()
+    private val debugLock = Any()
 
     private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) {
@@ -59,7 +63,9 @@ class MainActivity : ComponentActivity() {
         }
         scope.launch {
             dispatch("onBusy", JSONObject().put("busy", true).toString())
+            logDebug("PHOTO_PICKER", "Selected URI received; decoding started")
             val decoded = withContext(Dispatchers.IO) { decodePhoto(uri) }
+            logDebug("PHOTO_DECODE", if (decoded == null) "Decode failed" else "Decoded ${decoded.width}x${decoded.height}")
             if (decoded == null) {
                 dispatch("onError", JSONObject().put("message", "Couldn't open this photo. Try another image.").toString())
             } else {
@@ -80,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        logDebug("APP", "OTDSLR started; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         window.statusBarColor = android.graphics.Color.BLACK
         window.navigationBarColor = android.graphics.Color.BLACK
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -107,7 +114,9 @@ class MainActivity : ComponentActivity() {
                         settings.setSupportMultipleWindows(false)
                         webChromeClient = object : WebChromeClient() {
                             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                                android.util.Log.e("OTDSLR-WebView", "${message.message()} [${message.sourceId()}:${message.lineNumber()}]")
+                                val line = "${message.message()} [${message.sourceId()}:${message.lineNumber()}]"
+                                logDebug(if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) "JS_ERROR" else "JS_CONSOLE", line)
+                                android.util.Log.e("OTDSLR-WebView", line)
                                 return true
                             }
                         }
@@ -117,11 +126,13 @@ class MainActivity : ComponentActivity() {
                                 if (request.isForMainFrame) {
                                     runOnUiThread { startupMessage.value = "Page load error: ${error.description}" }
                                 }
+                                logDebug("WEBVIEW_LOAD_ERROR", "code=${error.errorCode}; description=${error.description}; url=${request.url}")
                                 android.util.Log.e("OTDSLR-WebView", "Load error ${error.errorCode}: ${request.url}")
                             }
 
                             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
                                 super.onReceivedHttpError(view, request, response)
+                                logDebug("WEBVIEW_HTTP_ERROR", "status=${response.statusCode}; url=${request.url}")
                                 android.util.Log.e("OTDSLR-WebView", "HTTP ${response.statusCode}: ${request.url}")
                                 if (response.statusCode >= 400) {
                                     runOnUiThread { startupMessage.value = "Asset HTTP ${response.statusCode}: ${request.url.lastPathSegment}" }
@@ -136,16 +147,19 @@ class MainActivity : ComponentActivity() {
                             }
 
                             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                                logDebug("WEBVIEW", "Page started: $url")
                                 runOnUiThread { startupMessage.value = "Loading local interface…" }
                             }
 
                             override fun onPageFinished(view: WebView, url: String) {
                                 pageReady.set(true)
+                                logDebug("WEBVIEW", "Page finished: $url")
                                 runOnUiThread { startupMessage.value = "Page loaded. Waiting for React…" }
                                 dispatch("onNativeReady", "{}")
                                 view.postDelayed({
                                     view.evaluateJavascript("(document.getElementById('root')?.children.length || 0).toString()") { result ->
                                         if (result == "\"0\"") {
+                                            logDebug("REACT_STARTUP", "React root stayed empty after page load")
                                             android.util.Log.e("OTDSLR-WebView", "React root stayed empty after page load")
                                             view.loadDataWithBaseURL(
                                                 "https://appassets.androidplatform.net/",
@@ -158,6 +172,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         addJavascriptInterface(NativeBridge(), "OTDSLR")
+                        logDebug("WEBVIEW", "Loading local React entry point")
                         loadUrl("https://appassets.androidplatform.net/assets/react-ui/index.html")
                     }
                 },
@@ -191,10 +206,24 @@ class MainActivity : ComponentActivity() {
 
     private inner class NativeBridge {
         @JavascriptInterface fun reactReady() {
+            logDebug("BRIDGE", "React reported ready")
             runOnUiThread { reactReady.value = true }
         }
 
+        @JavascriptInterface fun log(message: String, level: String) {
+            logDebug(level.take(32), message.take(2000))
+        }
+
+        @JavascriptInterface fun getDebugLog(): String = buildDebugLog()
+
+        @JavascriptInterface fun copyDebugLog() {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("OTDSLR Debug Log", buildDebugLog()))
+            logDebug("DEBUG", "Log copied to clipboard")
+        }
+
         @JavascriptInterface fun choosePhoto() {
+            logDebug("PHOTO_PICKER", "Choose photo requested")
             runOnUiThread {
                 photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
@@ -207,6 +236,7 @@ class MainActivity : ComponentActivity() {
                     dispatch("onError", JSONObject().put("message", "Choose a photo first.").toString())
                     return@launch
                 }
+                logDebug("PROCESS", "Apply requested; look=$look; source=${source.width}x${source.height}")
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
                     dispatch("onProgress", JSONObject().put("progress", 0.03).put("detail", "Preparing photo").toString())
@@ -232,6 +262,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    logDebug("PROCESS", "Processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
                     editedBitmap = result.bitmap
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
@@ -242,6 +273,8 @@ class MainActivity : ComponentActivity() {
                         .put("height", result.bitmap.height)
                         .toString())
                 } catch (error: Exception) {
+                    logDebug("PROCESS_ERROR", "${error.javaClass.simpleName}: ${error.message}")
+                    android.util.Log.e("OTDSLR", "Photo processing failed", error)
                     dispatch("onError", JSONObject()
                         .put("message", error.message ?: "Photo processing failed. Please try again.")
                         .toString())
@@ -259,7 +292,9 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
+                logDebug("SAVE", "Saving ${bitmap.width}x${bitmap.height} JPEG")
                 val saved = withContext(Dispatchers.IO) { saveBitmap(bitmap) }
+                logDebug("SAVE", if (saved) "Save succeeded" else "Save failed")
                 dispatch(if (saved) "onSaved" else "onError",
                     if (saved) "{}" else JSONObject().put("message", "Couldn't save the photo.").toString())
                 dispatch("onBusy", JSONObject().put("busy", false).toString())
@@ -279,7 +314,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun logDebug(level: String, message: String) {
+        val safeMessage = message.replace(Regex("data:image/[^;]+;base64,[A-Za-z0-9+/=]+"), "[image-data-redacted]")
+        val line = "${java.time.Instant.now()} [$level] $safeMessage"
+        synchronized(debugLock) {
+            debugLines.add(line)
+            while (debugLines.size > 600) debugLines.removeAt(0)
+        }
+        android.util.Log.println(if (level.contains("ERROR") || level.endsWith("_ERROR")) android.util.Log.ERROR else android.util.Log.INFO, "OTDSLR-Debug", line)
+    }
+
+    private fun buildDebugLog(): String = synchronized(debugLock) {
+        "OTDSLR DEBUG LOG\\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\\n\\n" + debugLines.joinToString("\\n")
+    }
+
     private fun dispatch(name: String, json: String) {
+        logDebug("BRIDGE_EVENT", "Dispatch $name")
         val safe = JSONObject.quote(json)
         runOnUiThread {
             webView?.evaluateJavascript("window.otdslr && window.otdslr.$name && window.otdslr.$name(JSON.parse($safe));", null)
