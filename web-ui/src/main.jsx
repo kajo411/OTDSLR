@@ -2,6 +2,15 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
+function GlassButton({ children, className = "", ...props }) {
+  const trackLight = event => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--light-x", `${event.clientX - rect.left}px`);
+    event.currentTarget.style.setProperty("--light-y", `${event.clientY - rect.top}px`);
+  };
+  return <button {...props} onPointerMove={trackLight} className={`glass-control ${className}`}>{children}</button>;
+}
+
 function App() {
   const [tab, setTab] = useState("Edit");
   const [look, setLook] = useState("Auto");
@@ -64,10 +73,19 @@ function App() {
   const onTouchMove = e => { if (e.touches.length === 2 && touchRef.current) { const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY); setZoom(Math.max(1,Math.min(4,touchRef.current.z*d/touchRef.current.d))); } };
   const looks = ["Auto","Natural","Portrait","Night","Landscape","Monochrom","CCD","Flash","Y2K"];
   return <main className="app">
-    <header className="topbar"><div className="brand">OTD<span>SLR</span></div><div className="header-actions"><button className="debug-trigger" onClick={openDebug}>DEBUG LOG</button><div className="status"><i/> ON-DEVICE</div></div></header>
+    <header className="topbar">
+      <div className="brand">OTD<span>SLR</span></div>
+      <div className="header-actions">
+        <GlassButton className="debug-trigger" onClick={openDebug}>DEBUG LOG</GlassButton>
+        <div className="status"><i/> ON-DEVICE</div>
+      </div>
+    </header>
     <section className="workspace">
       {tab === "Edit" && <div className="edit-screen">
-        <div className="section-head"><div><p className="eyebrow">ONE TAP PHOTOGRAPHY</p><h1>Make it feel<br/>like a camera.</h1></div><button className="quiet" onClick={choose}>＋ Photo</button></div>
+        <div className="section-head">
+          <div><p className="eyebrow">ONE TAP PHOTOGRAPHY</p><h1>Make it feel<br/>like a camera.</h1></div>
+          <GlassButton className="photo-add" onClick={choose}>＋ Photo</GlassButton>
+        </div>
         <div className={"photo-stage "+(!photo?"empty":"")} onTouchStart={onTouchStart} onTouchMove={onTouchMove}>
           {photo ? <img ref={imageRef} src={photo} style={{transform:`scale(${zoom})`}} onClick={()=>setZoom(z=>z===1?2:1)} /> :
             <button className="empty-pick" onClick={choose}><span className="add-icon">＋</span><b>Choose a photo</b><small>JPG · PNG · HEIC</small></button>}
@@ -75,20 +93,24 @@ function App() {
         </div>
         <div className="control-area">
           <div className="control-head"><span>LOOK</span><span>{applied?"APPLIED":look.toUpperCase()}</span></div>
-          <div className="look-row">{["Auto","Natural","Portrait","Night","Landscape","Monochrom"].map(x=><button key={x} className={look===x?"chip active":"chip"} onClick={()=>{setLook(x);setApplied(false);setSaved(false);}}>{x}</button>)}</div>
+          <div className="look-row" role="group" aria-label="Photo look">
+            {["Auto","Natural","Portrait","Night","Landscape","Monochrom"].map(x=><GlassButton key={x} className={look===x?"chip active":"chip"} onClick={()=>{setLook(x);setApplied(false);setSaved(false);}}>{x}</GlassButton>)}
+          </div>
           <div className="action-row">
-            <button className="secondary" onClick={choose}>Choose photo</button>
-            <button className="primary" disabled={!before||busy||applied} onClick={apply}>{busy?"Processing…":applied?"Applied":"Apply"}</button>
+            <GlassButton className="secondary" onClick={choose}>Choose photo</GlassButton>
+            <GlassButton className="primary" disabled={!before||busy||applied} onClick={apply}>{busy?"Processing…":applied?"Applied":"Apply"}</GlassButton>
           </div>
           {busy && <div className="progress-wrap"><div className="progress"><i style={{width:`${Math.max(3,progress*100)}%`}}/></div><div className="progress-copy"><span>{detail||"Preparing"}</span><span>{Math.round(progress*100)}%</span></div></div>}
         </div>
       </div>}
-      {tab === "Looks" && <section className="looks-screen"><p className="eyebrow">COLOR PROFILES</p><h1>Choose your<br/>character.</h1><p className="sub">One restrained rendering at a time. Your original stays untouched.</p><div className="looks-grid">{looks.map((x,i)=><button key={x} className={look===x?"look-card selected":"look-card"} onClick={()=>{setLook(x);setTab("Edit");setApplied(false);}}><span className={"look-swatch swatch-"+i}/><b>{x}</b><small>{["Scene-aware","Balanced color","Natural skin","Highlight control","Outdoor color","Neutral B&W","CCD inspired","Direct flash","Y2K inspired"][i]}</small></button>)}</div></section>}
-      {tab === "Export" && <section className="export-screen"><p className="eyebrow">YOUR FINAL IMAGE</p><h1>Ready when<br/>you are.</h1><div className="export-preview">{photo?<img src={photo}/>:<span>No photo selected</span>}</div><div className="export-meta"><span>FORMAT</span><b>JPEG · HIGH QUALITY</b><span>DESTINATION</span><b>Pictures / OTDSLR</b></div><button className="primary full" disabled={!photo||busy} onClick={save}>{saved?"Saved":"Save photo"}</button></section>}
+      {tab === "Looks" && <section className="looks-screen"><p className="eyebrow">COLOR PROFILES</p><h1>Choose your<br/>character.</h1><p className="sub">One restrained rendering at a time. Your original stays untouched.</p><div className="looks-grid">{looks.map((x,i)=><GlassButton key={x} className={look===x?"look-card selected":"look-card"} onClick={()=>{setLook(x);setTab("Edit");setApplied(false);}}><span className={"look-swatch swatch-"+i}/><b>{x}</b><small>{["Scene-aware","Balanced color","Natural skin","Highlight control","Outdoor color","Neutral B&W","CCD inspired","Direct flash","Y2K inspired"][i]}</small></GlassButton>)}</div></section>}
+      {tab === "Export" && <section className="export-screen"><p className="eyebrow">YOUR FINAL IMAGE</p><h1>Ready when<br/>you are.</h1><div className="export-preview">{photo?<img src={photo}/>:<span>No photo selected</span>}</div><div className="export-meta"><span>FORMAT</span><b>JPEG · HIGH QUALITY</b><span>DESTINATION</span><b>Pictures / OTDSLR</b></div><GlassButton className="primary full" disabled={!photo||busy} onClick={save}>{saved?"Saved":"Save photo"}</GlassButton></section>}
     </section>
-    <nav className="tabbar">{[["Edit","◫"],["Looks","◈"],["Export","↗"]].map(([name,icon])=><button key={name} className={tab===name?"tab active":"tab"} onClick={()=>{setTab(name);native("haptic");}}><span>{icon}</span>{name}</button>)}</nav>
+    <nav className="tabbar" aria-label="Main navigation">
+      {["Edit","Looks","Export"].map(name=><GlassButton key={name} className={tab===name?"tab active":"tab"} onClick={()=>{setTab(name);native("haptic");}}><span className="tab-icon">{name==="Edit"?"◫":name==="Looks"?"◈":"↗"}</span>{name}</GlassButton>)}
+    </nav>
     {notice && <div className="toast" onAnimationEnd={()=>setNotice("")}>{notice}</div>}
-    {debugOpen && <div className="debug-backdrop"><section className="debug-sheet"><div className="debug-title"><div><p className="eyebrow">DIAGNOSTICS</p><h2>Debug log</h2></div><button className="debug-close" onClick={()=>setDebugOpen(false)}>×</button></div><p className="debug-description">Native + React errors and app events. Photo contents are excluded.</p><pre className="debug-output">{debugText || "No log entries yet."}</pre><div className="debug-actions"><button className="secondary" onClick={openDebug}>Refresh</button><button className="primary" onClick={copyDebug}>Copy log</button></div></section></div>}
+    {debugOpen && <div className="debug-backdrop"><section className="debug-sheet"><div className="debug-title"><div><p className="eyebrow">DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="debug-close" onClick={()=>setDebugOpen(false)}>×</GlassButton></div><p className="debug-description">Native + React errors and app events. Photo contents are excluded.</p><pre className="debug-output">{debugText || "No log entries yet."}</pre><div className="debug-actions"><GlassButton className="secondary" onClick={openDebug}>Refresh</GlassButton><GlassButton className="primary" onClick={copyDebug}>Copy log</GlassButton></div></section></div>}
   </main>;
 }
 createRoot(document.getElementById("root")).render(<App/>);
