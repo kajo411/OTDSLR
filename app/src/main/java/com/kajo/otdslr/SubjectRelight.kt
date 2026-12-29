@@ -34,41 +34,44 @@ object SubjectRelight {
         val values: FloatArray
     )
 
-    suspend fun apply(source: Bitmap, edited: Bitmap, strength: Float = 1f): Bitmap? {
+    suspend fun prepare(source: Bitmap) {
+        val cached = synchronized(cacheLock) { cachedSource.get() === source && cachedMask != null }
+        if (!cached) {
+            val detected = detectPerson(source) ?: return
+            synchronized(cacheLock) { cachedSource = WeakReference(source); cachedMask = detected }
+        }
+    }
+
+    suspend fun apply(source: Bitmap, edited: Bitmap, strength: Float = 1f, maxSide: Int? = null): Bitmap? {
         val amount = strength.coerceIn(0f, 1f)
         if (amount <= 0f) return edited.copy(Bitmap.Config.ARGB_8888, true)
-        val cached = synchronized(cacheLock) {
-            if (cachedSource.get() === source) cachedMask else null
-        }
-        val mask = cached ?: detectPerson(source)?.also { detected ->
-            synchronized(cacheLock) {
-                cachedSource = WeakReference(source)
-                cachedMask = detected
-            }
-        } ?: return null
+        prepare(source)
+        val mask = synchronized(cacheLock) { if (cachedSource.get() === source) cachedMask else null } ?: return null
         if (mask.width < 2 || mask.height < 2) return null
+        val scale = if (maxSide != null) minOf(1f, maxSide.toFloat() / maxOf(edited.width, edited.height)) else 1f
+        val workingSource = if (scale < 1f) Bitmap.createScaledBitmap(source, (source.width * scale).roundToInt().coerceAtLeast(1), (source.height * scale).roundToInt().coerceAtLeast(1), true) else source
+        val workingEdited = if (scale < 1f) Bitmap.createScaledBitmap(edited, (edited.width * scale).roundToInt().coerceAtLeast(1), (edited.height * scale).roundToInt().coerceAtLeast(1), true) else edited
+        val output = Bitmap.createBitmap(workingEdited.width, workingEdited.height, Bitmap.Config.ARGB_8888)
+        val sourceRow = IntArray(workingSource.width)
+        val editedRow = IntArray(workingEdited.width)
+        val outputRow = IntArray(workingEdited.width)
+        val x0Lookup = IntArray(workingEdited.width)
+        val x1Lookup = IntArray(workingEdited.width)
+        val xWeightLookup = FloatArray(workingEdited.width)
 
-        val output = Bitmap.createBitmap(edited.width, edited.height, Bitmap.Config.ARGB_8888)
-        val sourceRow = IntArray(source.width)
-        val editedRow = IntArray(edited.width)
-        val outputRow = IntArray(edited.width)
-        val x0Lookup = IntArray(edited.width)
-        val x1Lookup = IntArray(edited.width)
-        val xWeightLookup = FloatArray(edited.width)
-
-        for (x in 0 until edited.width) {
-            val mx = x.toFloat() * (mask.width - 1) / (edited.width - 1).coerceAtLeast(1)
+        for (x in 0 until workingEdited.width) {
+            val mx = x.toFloat() * (mask.width - 1) / (workingEdited.width - 1).coerceAtLeast(1)
             val x0 = floor(mx).toInt().coerceIn(0, mask.width - 1)
             x0Lookup[x] = x0
             x1Lookup[x] = (x0 + 1).coerceAtMost(mask.width - 1)
             xWeightLookup[x] = (mx - x0).coerceIn(0f, 1f)
         }
 
-        for (y in 0 until edited.height) {
+        for (y in 0 until workingEdited.height) {
             currentCoroutineContext().ensureActive()
-            source.getPixels(sourceRow, 0, source.width, 0, y, source.width, 1)
-            edited.getPixels(editedRow, 0, edited.width, 0, y, edited.width, 1)
-            val my = y.toFloat() * (mask.height - 1) / (edited.height - 1).coerceAtLeast(1)
+            workingSource.getPixels(sourceRow, 0, workingSource.width, 0, y, workingSource.width, 1)
+            workingEdited.getPixels(editedRow, 0, workingEdited.width, 0, y, workingEdited.width, 1)
+            val my = y.toFloat() * (mask.height - 1) / (workingEdited.height - 1).coerceAtLeast(1)
             val y0 = floor(my).toInt().coerceIn(0, mask.height - 1)
             val y1 = (y0 + 1).coerceAtMost(mask.height - 1)
             val wy = (my - y0).coerceIn(0f, 1f)
@@ -85,7 +88,7 @@ object SubjectRelight {
                 // Smooth confidence transitions to avoid a hard cutout edge.
                 val person = smoothStep(0.20f, 0.82f, confidence)
 
-                val original = sourceRow[x.coerceIn(0, source.width - 1)]
+                val original = sourceRow[x.coerceIn(0, workingSource.width - 1)]
                 val sourceLuma = (54 * Color.red(original) + 183 * Color.green(original) +
                     19 * Color.blue(original)) / (256f * 255f)
                 val pixel = editedRow[x]
@@ -118,8 +121,10 @@ object SubjectRelight {
                 b = (b * gain).coerceIn(0f, 255f)
                 outputRow[x] = Color.argb(Color.alpha(pixel), r.roundToInt(), g.roundToInt(), b.roundToInt())
             }
-            output.setPixels(outputRow, 0, edited.width, 0, y, edited.width, 1)
+            output.setPixels(outputRow, 0, workingEdited.width, 0, y, workingEdited.width, 1)
         }
+        if (workingSource !== source) workingSource.recycle()
+        if (workingEdited !== edited) workingEdited.recycle()
         return output
     }
 
