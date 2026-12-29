@@ -35,6 +35,12 @@ function App() {
 
   useEffect(() => {
     debug("REACT", "React App mounted");
+    requestAnimationFrame(() => {
+      const root = document.getElementById("root");
+      const app = root?.querySelector(".app");
+      const rect = app?.getBoundingClientRect();
+      debug("RENDER_DIAGNOSTIC", JSON.stringify({rootExists:!!root,rootChildren:root?.children.length||0,appExists:!!app,viewport:{width:window.innerWidth,height:window.innerHeight},appRect:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,appDisplay:app?getComputedStyle(app).display:null,appVisibility:app?getComputedStyle(app).visibility:null,bodyHeight:document.body.getBoundingClientRect().height}));
+    });
     window.onerror = (message, source, lineno, colno, error) => { debug("JS_ERROR", `${message} at ${source}:${lineno}:${colno} ${error?.stack || ""}`); };
     window.onunhandledrejection = event => debug("JS_PROMISE_ERROR", event.reason?.stack || event.reason?.message || String(event.reason));
     window.otdslr = {
@@ -113,4 +119,12 @@ function App() {
     {debugOpen && <div className="debug-backdrop"><section className="debug-sheet"><div className="debug-title"><div><p className="eyebrow">DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="debug-close" onClick={()=>setDebugOpen(false)}>×</GlassButton></div><p className="debug-description">Native + React errors and app events. Photo contents are excluded.</p><pre className="debug-output">{debugText || "No log entries yet."}</pre><div className="debug-actions"><GlassButton className="secondary" onClick={openDebug}>Refresh</GlassButton><GlassButton className="primary" onClick={copyDebug}>Copy log</GlassButton></div></section></div>}
   </main>;
 }
-createRoot(document.getElementById("root")).render(<App/>);
+const rootElement = document.getElementById("root");
+try {
+  if (!rootElement) throw new Error("Missing #root element");
+  createRoot(rootElement).render(<App/>);
+} catch (error) {
+  console.error("[OTDSLR:FATAL_RENDER]", error);
+  if (rootElement) rootElement.textContent = "OTDSLR could not render. Open DEBUG LOG for diagnostics.";
+  try { window.OTDSLR?.log?.(String(error?.stack || error), "FATAL_RENDER_ERROR"); } catch (_) {}
+}
