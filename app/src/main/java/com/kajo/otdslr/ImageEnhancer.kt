@@ -18,7 +18,8 @@ object ImageEnhancer {
         val exposure: Float,
         val redGain: Float,
         val greenGain: Float,
-        val blueGain: Float
+        val blueGain: Float,
+        val averageChroma: Float
     )
 
     private data class LocalLumaMap(
@@ -38,6 +39,7 @@ object ImageEnhancer {
         val night = profile == "LEICA_NIGHT"
         val landscape = profile == "LEICA_LANDSCAPE"
         val monochrom = profile == "LEICA_MONOCHROM"
+        val sceneChroma = stats.averageChroma.coerceIn(0.02f, 0.65f)
 
         onProgress(0.22f, "Measuring exposure and white balance")
         val stats = analyze(source)
@@ -54,13 +56,17 @@ object ImageEnhancer {
             monochrom -> 1.075f
             else -> 1.04f
         }
-        val saturation = when {
+        // Adaptive preset strength: restrained when the source is already vivid,
+        // with a little color recovery for genuinely muted scenes.
+        val saturationBase = when {
             monochrom -> 0f
-            portrait -> 0.96f
-            landscape -> 1.025f
+            portrait -> 0.955f
+            landscape -> 1.035f
             night -> 0.94f
-            else -> 0.98f
+            else -> 0.985f
         }
+        val saturation = if (monochrom) 0f else
+            (saturationBase + (0.22f - sceneChroma) * 0.12f).coerceIn(0.88f, 1.075f)
         val shadowLift = when {
             portrait -> 0.020f
             night -> 0.030f
@@ -122,9 +128,24 @@ object ImageEnhancer {
                 g = (luma + (g - luma) * saturation).roundToInt().coerceIn(0, 255)
                 b = (luma + (b - luma) * saturation).roundToInt().coerceIn(0, 255)
 
-                // Keep profile color bias restrained; monochrom stays neutral.
-                r = (r + warmth * 255f).roundToInt().coerceIn(0, 255)
-                b = (b - warmth * 150f).roundToInt().coerceIn(0, 255)
+                // Restrained split-toning inspired by film/LR workflows.
+                // The tint is luminance-dependent and deliberately subtle:
+                // portrait highlights stay gently warm; night shadows stay neutral-cool.
+                val gradeLuma = (54 * r + 183 * g + 19 * b) / (256f * 255f)
+                val shadowWeight = ((0.62f - gradeLuma) / 0.62f).coerceIn(0f, 1f)
+                val highlightWeight = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
+                val warmHighlight = when {
+                    portrait -> 1.15f
+                    night -> 0.25f
+                    landscape -> 0.45f
+                    else -> 0.55f
+                } * highlightWeight
+                val coolShadow = if (night) 0.85f else if (landscape) 0.25f else 0.10f
+                r = (r + warmth * 255f + warmHighlight - coolShadow * shadowWeight * 0.25f)
+                    .roundToInt().coerceIn(0, 255)
+                g = (g + warmHighlight * 0.10f).roundToInt().coerceIn(0, 255)
+                b = (b - warmth * 150f - warmHighlight * 0.55f +
+                    coolShadow * shadowWeight).roundToInt().coerceIn(0, 255)
 
                 // Lightroom-inspired highlight recovery: a smooth shoulder starts
                 // before white clipping and compresses the brightest tones gradually.
@@ -276,6 +297,7 @@ object ImageEnhancer {
         var red = 0.0
         var green = 0.0
         var blue = 0.0
+        var chroma = 0.0
         var count = 0
         val row = IntArray(sample.width)
         for (y in 0 until sample.height) {
@@ -288,6 +310,7 @@ object ImageEnhancer {
                 red += r
                 green += g
                 blue += b
+                chroma += max(r, max(g, b)) - min(r, min(g, b))
                 count++
             }
         }
@@ -304,6 +327,7 @@ object ImageEnhancer {
         val redGain = (neutral / avgR).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
         val greenGain = (neutral / avgG).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
         val blueGain = (neutral / avgB).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
-        return AutoStats(exposure, redGain, greenGain, blueGain)
+        val averageChroma = (chroma / n).toFloat()
+        return AutoStats(exposure, redGain, greenGain, blueGain, averageChroma)
     }
 }
