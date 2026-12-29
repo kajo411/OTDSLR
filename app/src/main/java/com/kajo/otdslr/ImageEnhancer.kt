@@ -105,6 +105,11 @@ object ImageEnhancer {
         onProgress(0.49f, "Building highlight recovery and tone curve")
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val row = IntArray(source.width)
+        // Precompute horizontal lookup coordinates once; avoid integer division
+        // for every full-resolution pixel in the main rendering loop.
+        val mapXLookup = IntArray(source.width) { x ->
+            (x * localLuma.width / source.width).coerceIn(0, localLuma.width - 1)
+        }
         val profileStage = when (profile) {
             "LEICA_PORTRAIT" -> "Applying Leica portrait color profile"
             "LEICA_LANDSCAPE" -> "Applying Leica landscape color profile"
@@ -179,9 +184,8 @@ object ImageEnhancer {
                 // Reduce localized light veiling around intense sources. The
                 // low-frequency map avoids reacting to individual noisy pixels;
                 // no detail is invented and no edge sharpening is applied.
-                val mapX = (x * localLuma.width / source.width).coerceIn(0, localLuma.width - 1)
                 val mapY = (y * localLuma.height / source.height).coerceIn(0, localLuma.height - 1)
-                val localAverage = localLuma.values[mapY * localLuma.width + mapX]
+                val localAverage = localLuma.values[mapY * localLuma.width + mapXLookup[x]]
                 val sourceLuma = (54 * Color.red(pixel) + 183 * Color.green(pixel) +
                     19 * Color.blue(pixel)) / (256f * 255f)
                 val localExcess = (sourceLuma - localAverage - 0.075f).coerceIn(0f, 0.30f)
@@ -199,10 +203,10 @@ object ImageEnhancer {
 
                 // Protect recognizable skin hues from excessive brightening or whitening.
                 // Blend gently with the source rather than applying a beauty/skin filter.
-                val sourceR = Color.red(pixel)
-                val sourceG = Color.green(pixel)
-                val sourceB = Color.blue(pixel)
-                if (isLikelySkin(sourceR, sourceG, sourceB)) {
+                val sourceR = sourceRForColor
+                val sourceG = sourceGForColor
+                val sourceB = sourceBForColor
+                if (skinColor) {
                     val sourceLuma = (54 * sourceR + 183 * sourceG + 19 * sourceB + 128) shr 8
                     val outputLuma = (54 * r + 183 * g + 19 * b + 128) shr 8
                     if (outputLuma > sourceLuma + 12) {
@@ -234,50 +238,85 @@ object ImageEnhancer {
         val width = bitmap.width
         val height = bitmap.height
         if (width < 3 || height < 3) return
+
         val strength = if (portrait) 0.30f else 0.46f
         val threshold = if (portrait) 7f else 5f
         val outRow = IntArray(width)
         val previous = IntArray(width)
         val current = IntArray(width)
         val next = IntArray(width)
+        val previousLuma = FloatArray(width)
+        val currentLuma = FloatArray(width)
+        val nextLuma = FloatArray(width)
+        val outLuma = FloatArray(width)
+
+        fun fillLuma(pixels: IntArray, values: FloatArray) {
+            for (x in 0 until width) {
+                val p = pixels[x]
+                values[x] = (54 * Color.red(p) + 183 * Color.green(p) +
+                    19 * Color.blue(p)) / 256f
+            }
+        }
+
         bitmap.getPixels(previous, 0, width, 0, 0, width, 1)
         bitmap.getPixels(current, 0, width, 0, 1, width, 1)
-        fun luma(p: Int): Float = (54 * Color.red(p) + 183 * Color.green(p) + 19 * Color.blue(p)) / 256f
+        fillLuma(previous, previousLuma)
+        fillLuma(current, currentLuma)
+
         for (y in 1 until height - 1) {
             bitmap.getPixels(next, 0, width, 0, y + 1, width, 1)
+            fillLuma(next, nextLuma)
+
             for (x in 1 until width - 1) {
                 val center = current[x]
-                val lum = luma(center)
-                val blur = (luma(previous[x - 1]) + 2f * luma(previous[x]) + luma(previous[x + 1]) +
-                    2f * luma(current[x - 1]) + 4f * lum + 2f * luma(current[x + 1]) +
-                    luma(next[x - 1]) + 2f * luma(next[x]) + luma(next[x + 1])) / 16f
+                val lum = currentLuma[x]
+                val blur = (previousLuma[x - 1] + 2f * previousLuma[x] +
+                    previousLuma[x + 1] + 2f * currentLuma[x - 1] + 4f * lum +
+                    2f * currentLuma[x + 1] + nextLuma[x - 1] +
+                    2f * nextLuma[x] + nextLuma[x + 1]) * 0.0625f
+
                 val highPass = lum - blur
-                val edge = max(abs(lum - luma(current[x - 1])), abs(lum - luma(current[x + 1]))) +
-                    max(abs(lum - luma(previous[x])), abs(lum - luma(next[x])))
-                // Aragon-inspired portrait principle: preserve recognizable
-                // facial appearance instead of applying aggressive beauty sharpening.
-                // A conservative skin-color heuristic lowers sharpening on skin while
-                // retaining clarity on hair, clothing and stronger non-skin edges.
-                // This is local pixel processing, not Aragon's identity model.
+                val edge = max(abs(lum - currentLuma[x - 1]),
+                    abs(lum - currentLuma[x + 1])) +
+                    max(abs(lum - previousLuma[x]), abs(lum - nextLuma[x]))
+
+                // Preserve recognizable portrait appearance by reducing sharpening
+                // on likely skin while retaining detail on hair and clothing.
                 val skinPixel = portrait && isLikelySkin(
                     Color.red(center), Color.green(center), Color.blue(center)
                 )
                 val pixelStrength = if (skinPixel) strength * 0.30f else strength
                 val pixelThreshold = if (skinPixel) threshold + 3f else threshold
                 val mask = ((edge - pixelThreshold) / 28f).coerceIn(0f, 1f)
-                val signedDetail = if (highPass >= 0f) (abs(highPass) - 1.5f).coerceAtLeast(0f)
-                    else -(abs(highPass) - 1.5f).coerceAtLeast(0f)
+                val detailMagnitude = (abs(highPass) - 1.5f).coerceAtLeast(0f)
+                val signedDetail = if (highPass >= 0f) detailMagnitude else -detailMagnitude
                 val delta = (signedDetail * pixelStrength * mask).coerceIn(-9f, 9f)
-                outRow[x] = if (abs(delta) > 0.15f) Color.argb(Color.alpha(center),
-                    (Color.red(center) + delta).roundToInt().coerceIn(0, 255),
-                    (Color.green(center) + delta).roundToInt().coerceIn(0, 255),
-                    (Color.blue(center) + delta).roundToInt().coerceIn(0, 255)) else center
+
+                outRow[x] = if (abs(delta) > 0.15f) {
+                    val adjusted = (lum + delta).roundToInt().coerceIn(0, 255)
+                    val channelDelta = adjusted - lum
+                    Color.argb(
+                        Color.alpha(center),
+                        (Color.red(center) + channelDelta).roundToInt().coerceIn(0, 255),
+                        (Color.green(center) + channelDelta).roundToInt().coerceIn(0, 255),
+                        (Color.blue(center) + channelDelta).roundToInt().coerceIn(0, 255)
+                    )
+                } else center
+                outLuma[x] = lum
             }
+
             outRow[0] = current[0]
             outRow[width - 1] = current[width - 1]
+            outLuma[0] = currentLuma[0]
+            outLuma[width - 1] = currentLuma[width - 1]
             bitmap.setPixels(outRow, 0, width, 0, y, width, 1)
-            for (x in 0 until width) previous[x] = current[x]
-            for (x in 0 until width) current[x] = next[x]
+
+            val oldPixels = previous
+            System.arraycopy(current, 0, oldPixels, 0, width)
+            System.arraycopy(next, 0, current, 0, width)
+            System.arraycopy(currentLuma, 0, previousLuma, 0, width)
+            System.arraycopy(nextLuma, 0, currentLuma, 0, width)
+            System.arraycopy(outLuma, 0, nextLuma, 0, width)
         }
     }
 
