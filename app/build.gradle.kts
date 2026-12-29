@@ -43,6 +43,7 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.0")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
