@@ -76,6 +76,8 @@ function App() {
   const [bridgeReady, setBridgeReady] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [relight, setRelight] = useState(0);
+  const [relightAnalyzed, setRelightAnalyzed] = useState(false);
+  const [relightAnalyzing, setRelightAnalyzing] = useState(false);
   const timer = useRef(null);
   const touch = useRef(null);
   const pageSwipe = useRef(null);
@@ -146,10 +148,13 @@ function App() {
       onPhotoSelected: data => {
         if (!data || !data.dataUrl) return;
         if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current); relightFrame.current = null; relightValue.current = 0; setOriginal(data.dataUrl); setEdited(""); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
+        setRelightAnalyzed(false); setRelightAnalyzing(false);
         setProgress(0); setZoom(1); notify("Photo loaded");
         log("PHOTO", "Preview received " + data.width + "x" + data.height);
       },
       onRelightPreview: data => { if (data && data.dataUrl) setEdited(data.dataUrl); },
+      onRelightAnalyzed: data => { setRelightAnalyzing(false); setRelightAnalyzed(true); notify("Photo analysis complete"); log("RELIGHT_ANALYSIS", "Scene profile ready for " + (data && data.width || "?") + "x" + (data && data.height || "?")); },
+      onRelightAnalysisError: data => { setRelightAnalyzing(false); setRelightAnalyzed(false); notify(data && data.message || "Photo analysis failed. Try again."); log("RELIGHT_ANALYSIS_ERROR", data && data.message || "Unknown analysis error"); },
       onPhotoApplied: data => {
         if (data && data.dataUrl) setEdited(data.dataUrl);
         setShowOriginal(false); setProgress(1); setProgressText("Complete");
@@ -193,6 +198,12 @@ function App() {
   }
 
   function choosePhoto() { log("PHOTO", "Choose photo pressed"); native("choosePhoto"); }
+  function analyzeRelight() {
+    if (!hasPhoto || busy || relightAnalyzing || relightAnalyzed) return;
+    setRelightAnalyzing(true);
+    log("RELIGHT_ANALYSIS", "User requested scene and subject analysis");
+    if (!native("analyzeRelight")) setRelightAnalyzing(false);
+  }
   function applyLook() {
     if (!hasPhoto || busy || edited) return;
     setProgress(0.02); setProgressText("Preparing photo");
@@ -284,13 +295,24 @@ function App() {
             <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{edited && !showOriginal ? "LIVE RELIGHT PREVIEW" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</GlassButton></div>}
         </div>
-        <section className="relight-panel relight-control-card">
+        <section className="relight-analysis-card">
+          <div className="analysis-copy">
+            <span className={"analysis-indicator " + (relightAnalyzed ? "complete" : relightAnalyzing ? "working" : "")}><i/></span>
+            <div><b>{relightAnalyzed ? "Scene analysis complete" : relightAnalyzing ? "Analyzing your photo…" : "Analyze photo first"}</b>
+              <small>{relightAnalyzed ? "Subject mask and spatial lighting profile are ready." : relightAnalyzing ? "Detecting subject boundaries, shadows and backlight." : "We’ll inspect the subject and lighting before enabling DSLR Relight."}</small>
+            </div>
+          </div>
+          <GlassButton className="main-action analysis-button" onClick={analyzeRelight} disabled={!hasPhoto || busy || relightAnalyzing || relightAnalyzed}>
+            <Icon name={relightAnalyzing ? "sparkle" : "photo"}/>{relightAnalyzing ? "Analyzing…" : relightAnalyzed ? "Analysis ready" : "Analyze photo"}
+          </GlassButton>
+        </section>
+        <section className={"relight-panel relight-control-card " + (!relightAnalyzed ? "relight-locked" : "")}>
           <div className="relight-heading"><div><p className="eyebrow">DSLR FILL FLASH</p><h2>Dynamic Relight</h2><small>Natural subject fill · Soft light falloff</small></div><strong>{relight}%</strong></div>
           <div className="relight-scale"><span>0 · Original</span><span>50 · Fill flash</span><span>100 · Max</span></div>
-          <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={handleRelightChange} onPointerUp={finishRelightChange} onPointerCancel={finishRelightChange} onKeyUp={finishRelightChange} aria-label="Dynamic relight strength" disabled={!hasPhoto || busy}/>
-          <p className="relight-help">Flash is calculated from the original photo every time. Drag the slider and the preview follows immediately—no preset required.</p>
+          <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={handleRelightChange} onPointerUp={finishRelightChange} onPointerCancel={finishRelightChange} onKeyUp={finishRelightChange} aria-label="Dynamic relight strength" disabled={!hasPhoto || !relightAnalyzed || busy || relightAnalyzing}/>
+          <p className="relight-help">{relightAnalyzed ? "Adjust the flash strength. The live preview uses the cached analysis and always renders from your original photo." : "Analyze the photo to unlock the live flash strength control."}</p>
         </section>
-        <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : "LIVE FLASH PREVIEW · ORIGINAL BASE"}</span><GlassButton className="secondary-action" disabled={!hasPhoto || busy} onClick={() => {setRelight(0);relightValue.current=0;relightPendingValue.current=0;relightHapticValue.current=0;cancelRelightPreview();setShowOriginal(false);if(hasPhoto)native("relightPhoto",0,false);}}>Reset relight</GlassButton></div>
+        <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzed ? "LIVE FLASH PREVIEW · ORIGINAL BASE" : "ANALYSIS REQUIRED BEFORE RELIGHT"}</span><GlassButton className="secondary-action" disabled={!hasPhoto || !relightAnalyzed || busy} onClick={() => {setRelight(0);relightValue.current=0;relightPendingValue.current=0;relightHapticValue.current=0;cancelRelightPreview();setShowOriginal(false);if(hasPhoto)native("relightPhoto",0,false);}}>Reset relight</GlassButton></div>
       </section>}
       {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>09</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + (look === item[0] ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{look === item[0] ? <><Icon name="check"/> SELECTED</> : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}

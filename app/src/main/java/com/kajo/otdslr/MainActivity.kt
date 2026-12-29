@@ -100,11 +100,6 @@ class MainActivity : ComponentActivity() {
                     relightBaseBitmap = null
                     originalBitmap = decoded
                     editedBitmap = null
-                    scope.launch(Dispatchers.Default) {
-                        try { SubjectRelight.prepare(decoded); logDebug("RELIGHT", "Original-photo subject mask ready") }
-                        catch (error: CancellationException) { throw error }
-                        catch (error: Exception) { logDebug("RELIGHT_WARMUP", "${error.javaClass.simpleName}: ${error.message}") }
-                    }
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(decoded, 2048, 88) }
                     dispatch("onPhotoSelected", JSONObject()
                         .put("dataUrl", preview)
@@ -375,12 +370,6 @@ class MainActivity : ComponentActivity() {
                     logDebug("PROCESS", "Processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
                     editedBitmap = result.bitmap
-                    // Warm the subject mask against the untouched source for Relight.
-                    scope.launch(Dispatchers.Default) {
-                        try { SubjectRelight.prepare(source); logDebug("RELIGHT", "Subject mask warmed for live preview") }
-                        catch (error: CancellationException) { throw error }
-                        catch (error: Exception) { logDebug("RELIGHT_WARMUP", "${error.javaClass.simpleName}: ${error.message}") }
-                    }
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
                     dispatch("onPhotoApplied", JSONObject()
                         .put("dataUrl", preview)
@@ -396,6 +385,37 @@ class MainActivity : ComponentActivity() {
                         .toString())
                 } finally {
                     dispatch("onBusy", JSONObject().put("busy", false).toString())
+                }
+            }
+        }
+
+        @JavascriptInterface fun analyzeRelight() {
+            val source = originalBitmap
+            if (source == null || source.isRecycled) {
+                dispatch("onRelightAnalysisError", JSONObject().put("message", "Choose a photo before analysis.").toString())
+                return
+            }
+            scope.launch {
+                try {
+                    logDebug("RELIGHT_ANALYSIS", "Starting explicit subject and spatial-light analysis for ${source.width}x${source.height}")
+                    withContext(Dispatchers.Default) { SubjectRelight.prepare(source) }
+                    if (source !== originalBitmap || source.isRecycled) {
+                        logDebug("RELIGHT_ANALYSIS", "Discarded analysis because the selected photo changed")
+                        dispatch("onRelightAnalysisError", JSONObject().put("message", "The photo changed. Analyze the current photo again.").toString())
+                    } else {
+                        logDebug("RELIGHT_ANALYSIS", "Subject mask and spatial scene profile are ready")
+                        dispatch("onRelightAnalyzed", JSONObject()
+                            .put("width", source.width)
+                            .put("height", source.height)
+                            .toString())
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    logDebug("RELIGHT_ANALYSIS_ERROR", "${error.javaClass.simpleName}: ${error.message}")
+                    dispatch("onRelightAnalysisError", JSONObject()
+                        .put("message", error.message ?: "Photo analysis failed. Please try again.")
+                        .toString())
                 }
             }
         }
