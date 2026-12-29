@@ -93,17 +93,26 @@ object SubjectRelight {
                 var g = Color.green(pixel).toFloat()
                 var b = Color.blue(pixel).toFloat()
 
-                // Gently lift a person without washing out already bright skin/clothes.
+                // DSLR-style fill flash: brighten the detected person while
+                // pulling bright background tones down as slider strength rises.
                 val editedLuma = (54f * r + 183f * g + 19f * b) / 256f
-                val subjectHeadroom = ((0.92f - editedLuma / 255f) / 0.42f).coerceIn(0f, 1f)
-                val subjectGain = 1f + person * 0.34f * amount * subjectHeadroom
+                val normalizedLuma = (editedLuma / 255f).coerceIn(0f, 1f)
 
-                // Only pull down bright background regions; preserve darker scenery.
-                val brightBackground = smoothStep(0.48f, 0.82f, sourceLuma) * (1f - person)
-                val darkBackground = (1f - smoothStep(0.12f, 0.48f, sourceLuma)) * (1f - person)
-                val backgroundGain = 1f - brightBackground * 0.38f * amount + darkBackground * 0.24f * amount
+                // Darker subjects receive more lift; bright subjects retain headroom.
+                val subjectHeadroom = ((0.96f - normalizedLuma) / 0.72f).coerceIn(0f, 1f)
+                val flashLift = 1f + 0.78f * amount * subjectHeadroom
 
-                val gain = (subjectGain * backgroundGain).coerceIn(0.86f, 1.11f)
+                // Approximate bright-sky detection from background luminance.
+                // Compress highlights progressively to reveal sky/cloud tone.
+                val brightSky = smoothStep(0.34f, 0.88f, sourceLuma)
+                val skyPullDown = 1f - 0.52f * amount * brightSky
+                val backgroundShadowLift =
+                    1f + 0.10f * amount * (1f - smoothStep(0.08f, 0.38f, sourceLuma))
+                val backgroundGain = (skyPullDown * backgroundShadowLift).coerceIn(0.42f, 1.12f)
+
+                // Blend with the soft person mask to keep edges feathered.
+                val gain = (backgroundGain * (1f - person) + flashLift * person)
+                    .coerceIn(0.42f, 1.78f)
                 r = (r * gain).coerceIn(0f, 255f)
                 g = (g * gain).coerceIn(0f, 255f)
                 b = (b * gain).coerceIn(0f, 255f)
