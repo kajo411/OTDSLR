@@ -4,7 +4,9 @@ const LOOKS = [
   ["Auto", "Reads the scene and chooses a balanced camera profile automatically."], ["Natural", "True-to-life color, gentle contrast, and preserved skin tones."], ["Portrait", "Soft, flattering tones with natural-looking subject separation."],
   ["Night", "Tames bright lights while keeping shadows and night atmosphere."], ["Landscape", "Rich outdoor color with clear detail and balanced greens."], ["Monochrom", "Timeless black and white with controlled tonal contrast."],
   ["CCD", "A nostalgic compact-digital character with crisp color."], ["Flash", "Direct-flash-inspired contrast and bright, lively tones."], ["Y2K", "Playful early-digital color with a warm retro mood."],
-  ["Hasselblad", "A family of medium-format-inspired color profiles with refined natural color and tonal depth."]
+  ["Hasselblad", "A family of medium-format-inspired color profiles with refined natural color and tonal depth."],
+  ["Nikon Z9", "Nikon Z9-inspired Picture Controls with precise tone, skin and highlight handling."],
+  ["Leica", "Leica-inspired Film Looks with restrained color, tonal depth and expressive monochrome."]
 ];
 const HASSELBLAD_TYPES = [
   ["HASSELBLAD_NATURAL_COLOR", "Natural Color", "Balanced, refined color with gentle contrast and lifelike skin tones."],
@@ -12,6 +14,29 @@ const HASSELBLAD_TYPES = [
   ["HASSELBLAD_LANDSCAPE", "Landscape", "Rich yet controlled greens and blues with deeper atmospheric contrast."],
   ["HASSELBLAD_BW", "Black & White", "Clean monochrome with smooth highlights and sculpted shadows."]
 ];
+const NIKON_Z9_TYPES = [
+  ["NIKON_Z9_STANDARD", "Standard", "Balanced contrast and color for everyday scenes."],
+  ["NIKON_Z9_NEUTRAL", "Neutral", "Subtle color and restrained contrast for a natural, editable result."],
+  ["NIKON_Z9_VIVID", "Vivid", "More expressive color for scenes with strong primary colors."],
+  ["NIKON_Z9_PORTRAIT", "Portrait", "Natural-looking skin tones with gentle tonal separation."],
+  ["NIKON_Z9_RICH_TONE_PORTRAIT", "Rich Tone Portrait", "Richer portrait color while protecting complexion highlights."],
+  ["NIKON_Z9_LANDSCAPE", "Landscape", "Defined outdoor color with controlled greens and blues."],
+  ["NIKON_Z9_FLAT", "Flat", "Soft contrast and broad tonal retention for later editing."],
+  ["NIKON_Z9_MONOCHROME", "Monochrome", "Neutral black and white with controlled tonal detail."]
+];
+const LEICA_TYPES = [
+  ["LEICA_CAMERA_STANDARD", "Standard", "Balanced color, moderate contrast and realistic saturation."],
+  ["LEICA_CAMERA_NATURAL", "Natural", "Softened saturation and smooth tonal transitions."],
+  ["LEICA_CAMERA_VIVID", "Vivid", "Stronger color and contrast for lively scenes."],
+  ["LEICA_CAMERA_MONOCHROME", "Monochrome", "Understated black and white with gentle gradation."],
+  ["LEICA_CAMERA_MONOCHROME_HC", "Monochrome High Contrast", "Bold black and white with stronger light-and-shadow separation."]
+];
+const PROFILE_FAMILIES = {
+  Hasselblad: HASSELBLAD_TYPES,
+  "Nikon Z9": NIKON_Z9_TYPES,
+  Leica: LEICA_TYPES
+};
+const ALL_FAMILY_TYPES = [...HASSELBLAD_TYPES, ...NIKON_Z9_TYPES, ...LEICA_TYPES];
 
 function log(level, message) {
   const safe = String(message == null ? "" : message).slice(0, 1800);
@@ -78,7 +103,7 @@ function App() {
   const [toast, setToast] = useState("");
   const [debugOpen, setDebugOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [hasselbladOpen, setHasselbladOpen] = useState(false);
+  const [profileFamilyOpen, setProfileFamilyOpen] = useState("");
   const [glassPulse, setGlassPulse] = useState(0);
   const [debugText, setDebugText] = useState("");
   const [bridgeReady, setBridgeReady] = useState(false);
@@ -104,11 +129,12 @@ function App() {
   const lookScrollAnchor = useRef(0);
   const hasPhoto = !!original;
   const currentImage = showOriginal || !edited ? original : edited;
-  const activeLook = HASSELBLAD_TYPES.find(item => item[0] === look)
-    ? ["Hasselblad · " + HASSELBLAD_TYPES.find(item => item[0] === look)[1],
-       HASSELBLAD_TYPES.find(item => item[0] === look)[2]]
+  const selectedFamilyType = ALL_FAMILY_TYPES.find(item => item[0] === look);
+  const activeFamilyName = look.startsWith("HASSELBLAD_") ? "Hasselblad" : look.startsWith("NIKON_Z9_") ? "Nikon Z9" : look.startsWith("LEICA_CAMERA_") ? "Leica" : "";
+  const activeLook = selectedFamilyType
+    ? [activeFamilyName + " · " + selectedFamilyType[1], selectedFamilyType[2]]
     : (LOOKS.find(item => item[0] === look) || LOOKS[0]);
-  const isHasselbladSelected = look.startsWith("HASSELBLAD_");
+  const isFamilySelected = family => family === "Hasselblad" ? look.startsWith("HASSELBLAD_") : family === "Nikon Z9" ? look.startsWith("NIKON_Z9_") : look.startsWith("LEICA_CAMERA_");
 
   useEffect(() => { try { localStorage.setItem("otdslr.selectedLook", look); } catch (_) {} }, [look]);
 
@@ -288,7 +314,7 @@ function App() {
     setDebugOpen(true);
   }
   function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setEdited(""); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
-  function selectLook(value) { cancelRelightPreview(); native("clearRelightBase"); setLook(value); setHasselbladOpen(false); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
+  function selectLook(value) { cancelRelightPreview(); native("clearRelightBase"); setLook(value); setProfileFamilyOpen(""); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
       const a = event.touches[0], b = event.touches[1];
@@ -322,7 +348,7 @@ function App() {
         </div>
         <div className="look-section">
           <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
-          <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + ((item[0] === "Hasselblad" ? isHasselbladSelected : look === item[0]) ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => item[0] === "Hasselblad" ? setHasselbladOpen(true) : selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
+          <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => PROFILE_FAMILIES[item[0]] ? setProfileFamilyOpen(item[0]) : selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
           <div className="look-caption"><span>{activeLook[1]}</span><span>SUBTLE · NATURAL · DETAIL PRESERVED</span></div>
         </div>
         {busy && <div className="progress-block"><div className="progress-track"><i style={{width: Math.max(2, progress * 100) + "%"}}/></div><div><span>{progressText}</span><b>{Math.round(progress * 100)}%</b></div></div>}
@@ -353,7 +379,7 @@ function App() {
         </section>
         <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzing ? "AI LIGHTING ANALYSIS IN PROGRESS" : "NATURAL FILL · ORIGINAL DETAIL PRESERVED"}</span><GlassButton className="secondary-action" disabled={!hasPhoto || busy || relightAnalyzing} onClick={resetPhoto}>Reset photo</GlassButton></div>
       </section>}
-      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>10</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + ((item[0] === "Hasselblad" ? isHasselbladSelected : look === item[0]) ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {if(item[0] === "Hasselblad"){setHasselbladOpen(true);}else{selectLook(item[0]);setTab("Edit");}}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(item[0] === "Hasselblad" ? isHasselbladSelected : look === item[0]) ? <><Icon name="check"/> SELECTED</> : item[0] === "Hasselblad" ? "CHOOSE TYPE" : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
+      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {if(PROFILE_FAMILIES[item[0]]){setProfileFamilyOpen(item[0]);}else{selectLook(item[0]);setTab("Edit");}}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? <><Icon name="check"/> SELECTED</> : PROFILE_FAMILIES[item[0]] ? "CHOOSE TYPE" : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
     <nav className="bottom-nav">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
@@ -364,7 +390,7 @@ function App() {
         <div className="feature-list">
           <div className="feature-row"><span className="feature-icon"><Icon name="sparkle"/></span><span><b>One-tap photo processing</b><small>Apply a camera-inspired look to your photo.</small></span></div>
           <div className="feature-row"><span className="feature-icon"><Icon name="photo"/></span><span><b>Gallery app picker</b><small>Choose images from gallery apps available on your device.</small></span></div>
-          <div className="feature-row"><span className="feature-icon">◈</span><span><b>10 camera look families</b><small>Auto, Natural, Portrait, Night, Landscape, Mono, CCD, Flash, Y2K and Hasselblad with four selectable types.</small></span></div>
+          <div className="feature-row"><span className="feature-icon">◈</span><span><b>12 camera look families</b><small>Includes Hasselblad, Nikon Z9 and Leica profile families with selectable subtypes and AI scene matching.</small></span></div>
           <div className="feature-row"><span className="feature-icon">⌕</span><span><b>Photo preview controls</b><small>Pinch to zoom, double-tap to zoom and compare original with edited.</small></span></div>
           <div className="feature-row"><span className="feature-icon"><Icon name="save"/></span><span><b>Save your result</b><small>Export JPEG images to Pictures / OTDSLR. Your original stays untouched.</small></span></div>
           <div className="feature-row"><span className="feature-icon">⌁</span><span><b>Touch feedback</b><small>Native Android haptics on supported controls.</small></span></div>
@@ -375,11 +401,11 @@ function App() {
         </div>
       </section>
     </div>}
-    {hasselbladOpen && <div className="modal-backdrop hasselblad-backdrop" onClick={() => setHasselbladOpen(false)}>
+    {profileFamilyOpen && <div className="modal-backdrop hasselblad-backdrop" onClick={() => setProfileFamilyOpen("")}>
       <section className="hasselblad-menu" onClick={event => event.stopPropagation()}>
-        <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>Hasselblad</h2></div><GlassButton className="icon-button" onClick={() => setHasselbladOpen(false)} aria-label="Close Hasselblad types"><Icon name="close"/></GlassButton></div>
-        <p className="hasselblad-intro">Choose the character you want to apply. Each type is a separate, non-stacking color profile.</p>
-        <div className="hasselblad-type-list">{HASSELBLAD_TYPES.map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
+        <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>{profileFamilyOpen}</h2></div><GlassButton className="icon-button" onClick={() => setProfileFamilyOpen("")} aria-label={"Close " + profileFamilyOpen + " profiles"}><Icon name="close"/></GlassButton></div>
+        <p className="hasselblad-intro">Choose a rendering style. Each type is a separate profile; applying another look always starts from your original photo.</p>
+        <div className="hasselblad-type-list">{(PROFILE_FAMILIES[profileFamilyOpen] || []).map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
       </section>
     </div>}
     {toast && <div className="toast-message">{toast}</div>}
