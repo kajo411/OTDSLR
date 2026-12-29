@@ -17,6 +17,7 @@ object PortraitBokeh {
     fun applyInPlace(bitmap: Bitmap, strength: Float): Boolean {
         val options = SelfieSegmenterOptions.Builder()
             .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
+            .enableRawSizeMask()
             .build()
         val segmenter = Segmentation.getClient(options)
 
