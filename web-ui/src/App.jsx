@@ -165,8 +165,8 @@ function App() {
     setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
     setDebugOpen(true);
   }
-  function resetPhoto() { setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
-  function selectLook(value) { setLook(value); setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
+  function resetPhoto() { setEdited(""); setRelight(0); setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
+  function selectLook(value) { setLook(value); setRelight(0); setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
       const a = event.touches[0], b = event.touches[1];
@@ -201,7 +201,7 @@ function App() {
         {hasPhoto && <section className="relight-panel">
           <div className="relight-heading"><div><p className="eyebrow">DYNAMIC LIGHT CONTROL</p><h2>Relight</h2><small>Balance bright backgrounds and lift people naturally.</small></div><strong>{relight}%</strong></div>
           <div className="relight-scale"><span>Original</span><span>Balanced</span><span>Strong</span></div>
-          <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={event => setRelight(Number(event.target.value))} onPointerUp={applyRelight} onTouchEnd={applyRelight} aria-label="Dynamic relight strength"/>
+          <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={event => setRelight(Number(event.target.value))} onPointerUp={applyRelight} aria-label="Dynamic relight strength"/>
           <p className="relight-help">Right: darken overexposed areas and brighten underexposed people.</p>
         </section>}
         <div className="look-section">
