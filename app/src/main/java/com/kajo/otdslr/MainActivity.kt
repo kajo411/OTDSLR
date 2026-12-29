@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(11, 12, 14)
         window.navigationBarColor = android.graphics.Color.rgb(11, 12, 14)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContent { OtdslrEditor(::decodePhoto, ::savePhoto, CloudAiEditor::edit) }
+        setContent { OtdslrEditor(::decodePhoto, ::savePhoto) }
     }
 
     private suspend fun decodePhoto(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
@@ -134,8 +134,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun OtdslrEditor(
     loadPhoto: suspend (Uri) -> Bitmap?,
-    savePhoto: suspend (Bitmap) -> Boolean,
-    editPhoto: suspend (Bitmap, String) -> Bitmap
+    savePhoto: suspend (Bitmap) -> Boolean
 ) {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
@@ -282,19 +281,18 @@ private fun OtdslrEditor(
                             } else {
                                 scope.launch {
                                     isProcessing = true
-                                    status = "Sending photo to cloud AI • $look…"
+                                    status = "Enhancing locally • $look…"
                                     try {
-                                        val prompt = AiPromptBuilder.build(look)
-                                        val result = withContext(Dispatchers.IO) { editPhoto(source, prompt) }
+                                        val result = withContext(Dispatchers.Default) {
+                                            LocalPhotoEditor.edit(source, look)
+                                        }
                                         enhanced = result
                                         showOriginal = false
-                                        status = "Cloud AI edit complete • $look look"
-                                    } catch (error: IllegalStateException) {
-                                        status = error.message ?: "Cloud AI is not configured yet"
+                                        status = "On-device edit complete • $look look"
                                     } catch (_: OutOfMemoryError) {
-                                        status = "Photo is too large to process"
+                                        status = "Photo is too large for this device"
                                     } catch (_: Exception) {
-                                        status = "Cloud AI edit failed. Check connection and try again."
+                                        status = "Local enhancement failed. Please try another photo."
                                     } finally {
                                         isProcessing = false
                                     }
@@ -371,7 +369,7 @@ private fun OtdslrEditor(
             HorizontalDivider(color = PanelRaised)
             Spacer(Modifier.height(14.dp))
             Text(
-                "CLOUD AI PROCESSING  •  ORIGINAL PHOTO KEPT IN APP",
+                "ON-DEVICE PROCESSING  •  NO API QUOTA  •  ORIGINAL PHOTO KEPT",
                 color = Muted,
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center
