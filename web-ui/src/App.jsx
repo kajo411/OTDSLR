@@ -91,7 +91,7 @@ function App() {
     const start = pageSwipe.current; pageSwipe.current = null;
     const t = event.changedTouches[0], dx = t.clientX - start.x, dy = t.clientY - start.y;
     if (Math.abs(dx) < 76 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
-    const tabs = ["Edit", "Looks", "Export"], index = tabs.indexOf(tab);
+    const tabs = ["Edit", "Looks", "Relight", "Export"], index = tabs.indexOf(tab);
     const next = tabs[Math.max(0, Math.min(tabs.length - 1, index + (dx < 0 ? 1 : -1)))];
     if (next !== tab) { pulseHaptic(); setTab(next); }
   }
@@ -109,7 +109,7 @@ function App() {
       onBusy: data => setBusy(!!(data && data.busy)),
       onPhotoSelected: data => {
         if (!data || !data.dataUrl) return;
-        setOriginal(data.dataUrl); setEdited(""); setRelight(0); relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
+        if (relightTimer.current) clearTimeout(relightTimer.current); setOriginal(data.dataUrl); setEdited(""); setRelight(0); relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
         setProgress(0); setZoom(1); notify("Photo loaded");
         log("PHOTO", "Preview received " + data.width + "x" + data.height);
       },
