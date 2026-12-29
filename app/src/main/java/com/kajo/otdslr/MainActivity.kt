@@ -150,23 +150,19 @@ private fun OtdslrEditor(
     suspend fun processPhoto(bitmap: Bitmap) {
         val decision = PhotoSceneAnalyzer.analyze(bitmap)
         analysis = decision
-        status = "Applying ${decision.look} to your ${decision.scene.lowercase()}…"
+        status = "Finishing…"
         val result = withContext(Dispatchers.Default) {
             LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt)
         }
         enhanced = result.bitmap
         showOriginal = false
-        status = if (result.personBokehApplied) {
-            "Done · ${decision.look} look · subject separation applied"
-        } else {
-            "Done · ${decision.look} look selected automatically"
-        }
+        status = "Done"
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !isProcessing) scope.launch {
             isProcessing = true
-            status = "Loading your photo…"
+            status = "Opening…"
             try {
                 val bitmap = loadPhoto(uri)
                 original = bitmap
@@ -176,11 +172,11 @@ private fun OtdslrEditor(
                 if (bitmap == null) {
                     status = "Couldn't open this photo. Try another file."
                 } else {
-                    status = "On-device AI is analyzing your photo…"
+                    status = "Analyzing…"
                     processPhoto(bitmap)
                 }
             } catch (error: Exception) {
-                status = error.message ?: "Photo processing failed. Please try again."
+                status = "Couldn’t process photo"
             } finally {
                 isProcessing = false
             }
@@ -196,27 +192,16 @@ private fun OtdslrEditor(
         Column(
             modifier = Modifier.fillMaxSize().background(Ink).statusBarsPadding()
                 .navigationBarsPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 18.dp),
+                .padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("OTDSLR", style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black, color = Color.White)
-                    Text("ONE-TAP PHOTO", style = MaterialTheme.typography.labelSmall,
-                        color = Muted, letterSpacing = 1.2.sp)
-                }
-                Surface(shape = CircleShape, color = PanelRaised) {
-                    Text("ON-DEVICE AUTO",
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                        color = Gold, style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold)
-                }
-            }
+            Text("OTDSLR", style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold, color = Color.White,
+                letterSpacing = 2.sp, textAlign = TextAlign.Center)
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(22.dp))
             Box(
-                Modifier.fillMaxWidth().aspectRatio(0.88f)
+                Modifier.fillMaxWidth().aspectRatio(0.90f)
                     .clip(RoundedCornerShape(22.dp)).background(Panel),
                 contentAlignment = Alignment.Center
             ) {
@@ -245,8 +230,7 @@ private fun OtdslrEditor(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("OT", color = Gold, style = MaterialTheme.typography.displayLarge,
                             fontWeight = FontWeight.Light)
-                        Text("SELECT A PHOTO TO START", color = Muted,
-                            style = MaterialTheme.typography.labelSmall)
+                        Text("＋", color = Muted, style = MaterialTheme.typography.headlineMedium)
                     }
                 }
                 if (isProcessing) {
@@ -265,11 +249,12 @@ private fun OtdslrEditor(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-            Text(status, color = Muted, style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center, maxLines = 2)
-
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
+            if (!isProcessing && status != "Done" && original != null) {
+                Text(status, color = Muted, style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center, maxLines = 1)
+                Spacer(Modifier.height(8.dp))
+            }
             Button(
                 onClick = {
                     val source = original
@@ -279,7 +264,7 @@ private fun OtdslrEditor(
                         showOriginal = false
                         scope.launch {
                             isProcessing = true
-                            status = "Analyzing and processing your photo…"
+                            status = "Processing…"
                             try {
                                 processPhoto(source)
                             } catch (error: Exception) {
@@ -291,25 +276,25 @@ private fun OtdslrEditor(
                     }
                 },
                 enabled = !isProcessing,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = RoundedCornerShape(15.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
             ) {
                 Text(when {
                     isProcessing -> "PROCESSING…"
                     original == null -> "CHOOSE PHOTO"
-                    enhanced == null -> "PROCESS PHOTO"
-                    else -> "PROCESS AGAIN"
+                    else -> "AUTO EDIT"
                 }, fontWeight = FontWeight.Bold)
             }
 
             if (enhanced != null) {
                 Spacer(Modifier.height(9.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(
                         onClick = { showOriginal = !showOriginal },
                         enabled = !isProcessing,
-                        modifier = Modifier.weight(1f).height(48.dp)
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(if (showOriginal) "SHOW RESULT" else "COMPARE")
                     }
@@ -337,25 +322,15 @@ private fun OtdslrEditor(
                     ) { Text("SAVE PHOTO") }
                 }
                 TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
-                    Text("CHANGE PHOTO", color = Muted)
+                    Text("Change photo", color = Muted)
                 }
             } else if (original != null) {
                 TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
-                    Text("Choose a different photo", color = Muted)
+                    Text("Change photo", color = Muted)
                 }
             }
 
-            if (analysis != null) {
-                Spacer(Modifier.height(10.dp))
-                Text((analysis?.scene ?: "AUTO") + "  ·  " + (analysis?.look ?: "AUTO"),
-                    color = Gold, style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold)
-                Text(analysis?.reason.orEmpty(), color = Muted,
-                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-            }
             Spacer(Modifier.height(8.dp))
-            Text("Original photo stays untouched", color = Muted,
-                style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
 }
