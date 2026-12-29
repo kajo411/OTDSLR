@@ -328,6 +328,9 @@ private fun OtdslrEditor(
                         colors = ButtonDefaults.buttonColors(containerColor = PanelRaised,
                             contentColor = Gold)) { Text("SAVE PHOTO") }
                 }
+                TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
+                    Text("CHANGE PHOTO", color = Muted)
+                }
             } else if (original != null) {
                 TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
                     Text("Choose a different photo", color = Muted)
