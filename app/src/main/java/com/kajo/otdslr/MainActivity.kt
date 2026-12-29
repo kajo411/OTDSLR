@@ -433,12 +433,25 @@ class MainActivity : ComponentActivity() {
                         SubjectRelight.apply(source, source, strength, if (previewOnly) 800 else null)
                     }
                     if (result != null) {
+                        // Drop obsolete renders before JPEG encoding when the slider has moved on.
+                        val superseded = previewOnly && synchronized(relightRequestLock) { pendingRelightRequest != null }
+                        if (superseded) {
+                            result.recycle()
+                            logDebug("RELIGHT_FRAME_DROP", "Discarded stale render at strength=$strength")
+                            continue
+                        }
                         val preview = withContext(Dispatchers.IO) {
                             bitmapDataUrl(result, if (previewOnly) 900 else 2048, if (previewOnly) 78 else 90)
                         }
                         if (previewOnly) {
-                            dispatch("onRelightPreview", JSONObject().put("dataUrl", preview).put("strength", strength).toString())
-                            logDebug("RELIGHT_PREVIEW", "Live frame rendered at strength=$strength; size=${result.width}x${result.height}")
+                            val delivered = synchronized(relightRequestLock) {
+                                if (pendingRelightRequest == null) {
+                                    dispatch("onRelightPreview", JSONObject().put("dataUrl", preview).put("strength", strength).toString())
+                                    true
+                                } else false
+                            }
+                            if (delivered) logDebug("RELIGHT_PREVIEW", "Delivered frame at strength=$strength; size=${result.width}x${result.height}")
+                            else logDebug("RELIGHT_FRAME_DROP", "Discarded stale encoded frame at strength=$strength")
                             result.recycle()
                         } else {
                             editedBitmap?.takeIf { it !== source && it !== result && !it.isRecycled }?.recycle()

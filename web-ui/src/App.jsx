@@ -44,11 +44,18 @@ class ErrorBoundary extends Component {
 }
 
 function LivePreviewImage({ src }) {
-  const [frames, setFrames] = useState({ previous: src, current: src });
+  // Decode off-screen and keep the last complete frame visible until the next is ready.
+  const [displayedSrc, setDisplayedSrc] = useState(src);
   useEffect(() => {
-    setFrames(current => current.current === src ? current : { previous: current.current, current: src });
-  }, [src]);
-  return <div className="live-frame-stack"><img className="live-frame-previous" src={frames.previous} alt="" draggable="false"/><img key={frames.current} className="live-frame-current" src={frames.current} alt="Relight live preview" draggable="false"/></div>;
+    if (!src || src === displayedSrc) return undefined;
+    let active = true;
+    const decoded = new Image();
+    decoded.onload = () => { if (active) setDisplayedSrc(src); };
+    decoded.onerror = () => { if (active) log("RELIGHT_IMAGE_DECODE", "Frame decode failed; keeping previous frame"); };
+    decoded.src = src;
+    return () => { active = false; decoded.onload = null; decoded.onerror = null; };
+  }, [src, displayedSrc]);
+  return <div className="live-frame-stack"><img className="relight-live-frame" src={displayedSrc} alt="Relight live preview" draggable="false"/></div>;
 }
 
 function App() {

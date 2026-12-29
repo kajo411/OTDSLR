@@ -105,13 +105,6 @@
 .relight-footer .glass-button{min-height:36px;padding:0 13px;font-size:9px}
 .preview-image{transition:opacity .16s ease}
 
-/* A short, restrained opacity ramp hides frame swaps during live Relight scrubbing. */
-.relight-live-frame{animation:relight-frame-in .12s ease-out both;will-change:opacity;}
-@keyframes relight-frame-in{from{opacity:.72}to{opacity:1}}
-
-/* Two retained preview frames create a true crossfade while scrubbing. */
-.live-frame-stack{position:absolute;inset:0;overflow:hidden;}
-.live-frame-stack img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;}
-.live-frame-previous{opacity:1;}
-.live-frame-current{animation:relight-crossfade .085s ease-out both;}
-@keyframes relight-crossfade{from{opacity:0}to{opacity:1}}
+/* Stable single-frame surface; React swaps only after the next image is decoded. */
+.live-frame-stack{position:absolute;inset:0;overflow:hidden;contain:paint;}
+.relight-live-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;backface-visibility:hidden;transform:translateZ(0);}

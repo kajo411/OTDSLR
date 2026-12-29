@@ -116,7 +116,7 @@ object SubjectRelight {
                     val row1 = y1 * maskWidth
                     val top = mask.values[row0 + x0] * (1f - wx) + mask.values[row0 + x1] * wx
                     val bottom = mask.values[row1 + x0] * (1f - wx) + mask.values[row1 + x1] * wx
-                    smoothStep(0.16f, 0.78f, top * (1f - wy) + bottom * wy)
+                    smoothStep(0.08f, 0.92f, top * (1f - wy) + bottom * wy)
                 } else {
                     val dx0 = (normalizedX[x] - 0.5f) / 0.34f
                     val dy0 = (ny - 0.43f) / 0.48f
@@ -179,7 +179,7 @@ object SubjectRelight {
                                 if (buffer.remaining() < 4) break
                                 values[i] = buffer.float.coerceIn(0f, 1f)
                             }
-                            if (continuation.isActive) continuation.resume(MaskData(width, height, values))
+                            if (continuation.isActive) continuation.resume(MaskData(width, height, softenMask(values, width, height)))
                         } catch (_: Exception) {
                             if (continuation.isActive) continuation.resume(null)
                         } finally {
@@ -198,6 +198,30 @@ object SubjectRelight {
             if (input !== source && !input.isRecycled) input.recycle()
             null
         }
+    }
+
+    /** Gaussian feathering of ML Kit confidence edges to reduce cut-out halos. */
+    private fun softenMask(input: FloatArray, width: Int, height: Int): FloatArray {
+        if (width < 3 || height < 3 || input.size != width * height) return input
+        val kernel = floatArrayOf(1f, 4f, 6f, 4f, 1f)
+        val temp = FloatArray(input.size)
+        val output = FloatArray(input.size)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                var sum = 0f
+                for (k in -2..2) sum += input[row + (x + k).coerceIn(0, width - 1)] * kernel[k + 2]
+                temp[row + x] = sum / 16f
+            }
+        }
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                var sum = 0f
+                for (k in -2..2) sum += temp[(y + k).coerceIn(0, height - 1) * width + x] * kernel[k + 2]
+                output[y * width + x] = (sum / 16f).coerceIn(0f, 1f)
+            }
+        }
+        return output
     }
 
     private fun smoothStep(edge0: Float, edge1: Float, value: Float): Float {
