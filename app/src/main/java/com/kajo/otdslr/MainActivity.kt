@@ -146,6 +146,7 @@ private fun OtdslrEditor(
     var chatGptConnected by remember { mutableStateOf(ChatGPTPlanClient.isConnected(context)) }
     var chatGptAccount by remember { mutableStateOf(ChatGPTPlanClient.accountLabel(context)) }
     var isConnectingChatGpt by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -211,6 +212,7 @@ private fun OtdslrEditor(
                 .padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (selectedTab == 0) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("OTDSLR", style = MaterialTheme.typography.titleLarge,
@@ -225,6 +227,7 @@ private fun OtdslrEditor(
                         fontWeight = FontWeight.Bold)
                 }
             }
+
 
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth().aspectRatio(0.88f)
@@ -337,46 +340,6 @@ private fun OtdslrEditor(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = Panel) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("CHATGPT AI", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text(if (chatGptConnected) chatGptAccount
-                            else "Optional · enhanced photo analysis",
-                            color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(onClick = {
-                        if (chatGptConnected) {
-                            ChatGPTPlanClient.disconnect(context)
-                            chatGptConnected = false
-                            chatGptAccount = "Not connected"
-                            status = "ChatGPT disconnected · local mode active"
-                        } else {
-                            val activity = context as? Activity
-                            if (activity == null) status = "Couldn't open secure sign-in"
-                            else scope.launch {
-                                isConnectingChatGpt = true
-                                status = "Opening ChatGPT sign-in…"
-                                try {
-                                    chatGptAccount = ChatGPTPlanClient.signIn(activity)
-                                    chatGptConnected = true
-                                    status = "ChatGPT connected"
-                                } catch (error: Exception) {
-                                    status = error.message ?: "ChatGPT sign-in failed"
-                                } finally { isConnectingChatGpt = false }
-                            }
-                        }
-                    }, enabled = !isProcessing && !isConnectingChatGpt) {
-                        if (isConnectingChatGpt) CircularProgressIndicator(
-                            Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text(if (chatGptConnected) "DISCONNECT" else "CONNECT",
-                            color = Gold, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
             if (analysis != null) {
                 Spacer(Modifier.height(10.dp))
                 Text("${analysis?.scene ?: "AUTO"}  ·  ${analysis?.look ?: "AUTO"}",
@@ -388,6 +351,92 @@ private fun OtdslrEditor(
             Spacer(Modifier.height(8.dp))
             Text("Original photo stays untouched", color = Muted,
                 style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+            } else {
+                Spacer(Modifier.height(18.dp))
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = Panel) {
+                    Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("CHATGPT AI", color = Color.White,
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Connect your account to let ChatGPT analyze each photo and choose its camera look automatically.",
+                            color = Muted, style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(20.dp))
+                        Surface(shape = CircleShape,
+                            color = if (chatGptConnected) Color(0xFF173A2A) else PanelRaised) {
+                            Text(if (chatGptConnected) "CONNECTED" else "NOT CONNECTED",
+                                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                color = if (chatGptConnected) Color(0xFF8BE0A9) else Gold,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold)
+                        }
+                        if (chatGptConnected) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(chatGptAccount, color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(18.dp))
+                            OutlinedButton(onClick = {
+                                ChatGPTPlanClient.disconnect(context)
+                                chatGptConnected = false
+                                chatGptAccount = "Not connected"
+                                status = "ChatGPT disconnected"
+                            }, enabled = !isProcessing && !isConnectingChatGpt,
+                                modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                                Text("DISCONNECT ACCOUNT")
+                            }
+                        } else {
+                            Spacer(Modifier.height(18.dp))
+                            Button(onClick = {
+                                val activity = context as? Activity
+                                if (activity == null) status = "Couldn't open secure sign-in"
+                                else scope.launch {
+                                    isConnectingChatGpt = true
+                                    status = "Waiting for secure ChatGPT sign-in…"
+                                    try {
+                                        chatGptAccount = ChatGPTPlanClient.signIn(activity)
+                                        chatGptConnected = true
+                                        status = "ChatGPT connected. Your next photo will use Maximum AI Mode."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "ChatGPT sign-in failed"
+                                    } finally { isConnectingChatGpt = false }
+                                }
+                            }, enabled = !isConnectingChatGpt,
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Gold,
+                                    contentColor = Ink)) {
+                                if (isConnectingChatGpt) {
+                                    CircularProgressIndicator(Modifier.size(19.dp),
+                                        color = Ink, strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(9.dp))
+                                    Text("CONNECTING…")
+                                } else Text("CONTINUE WITH CHATGPT",
+                                    fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(if (chatGptConnected)
+                    "ChatGPT will be used automatically when you process a photo."
+                    else "You can still use OTDSLR in local mode without connecting.",
+                    color = Muted, style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center)
+            }
+        }
+        NavigationBar(containerColor = Panel, contentColor = Muted) {
+            NavigationBarItem(selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                icon = { Text("✦", color = if (selectedTab == 0) Gold else Muted) },
+                label = { Text("STUDIO") }, colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Gold, selectedTextColor = Gold,
+                    indicatorColor = PanelRaised, unselectedTextColor = Muted))
+            NavigationBarItem(selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                icon = { Text("AI", color = if (selectedTab == 1) Gold else Muted,
+                    fontWeight = FontWeight.Bold) },
+                label = { Text("AI ACCOUNT") }, colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Gold, selectedTextColor = Gold,
+                    indicatorColor = PanelRaised, unselectedTextColor = Muted))
         }
     }
 }
