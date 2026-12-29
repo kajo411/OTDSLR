@@ -404,6 +404,7 @@ object SubjectRelight {
 
         // Batched Bitmap access reduces JNI crossings and row overhead.
         val tileHeight = 16
+        val relitRgb = FloatArray(3)
         val sourceTile = IntArray(working.width * tileHeight)
         val outputTile = IntArray(working.width * tileHeight)
         for (tileTop in 0 until working.height step tileHeight) {
@@ -459,55 +460,48 @@ object SubjectRelight {
                     val backlightBoost = 1f + backlightGap * 0.65f
                     val sceneFill = ((0.30f + (0.52f - localAmbient).coerceIn(-0.18f, 0.42f) * 0.48f)
                         .coerceIn(0.20f, 0.55f) * (1f - ambientValue * 0.42f) + ambientValue * 0.18f) * backlightBoost
-                    val radial = (radialX[x] * radialYValue).coerceIn(0f, 1f)
-                    val flashField = if (mask != null) {
-                        (0.035f + 0.965f * person + 0.08f * radial * (1f - person)).coerceIn(0f, 1f)
-                    } else {
-                        (0.12f + 0.88f * radial).coerceIn(0f, 1f)
-                    }
+                    // Estimate local surface orientation from the smoothed scene field.
+                    // These are conservative image-space cues, not a learned depth/normal map.
+                    val leftX = (gx0 - 1).coerceAtLeast(0)
+                    val rightX = (gx1 + 1).coerceAtMost(scene.gridWidth - 1)
+                    val topY = (gy0 - 1).coerceAtLeast(0)
+                    val bottomY = (gy1 + 1).coerceAtMost(scene.gridHeight - 1)
+                    val leftTop = scene.localLuma[gridRow0 + leftX] * (1f - ty) +
+                        scene.localLuma[gridRow1 + leftX] * ty
+                    val rightTop = scene.localLuma[gridRow0 + rightX] * (1f - ty) +
+                        scene.localLuma[gridRow1 + rightX] * ty
+                    val topLeft = scene.localLuma[topY * scene.gridWidth + gx0] * (1f - tx) +
+                        scene.localLuma[topY * scene.gridWidth + gx1] * tx
+                    val bottomLeft = scene.localLuma[bottomY * scene.gridWidth + gx0] * (1f - tx) +
+                        scene.localLuma[bottomY * scene.gridWidth + gx1] * tx
+                    val gradientX = (rightTop - leftTop) * 0.5f
+                    val gradientY = (bottomLeft - topLeft) * 0.5f
 
-                    val shadowWeight = 1f - smoothStep(0.20f, 0.76f, luma)
-                    val midtoneWeight = smoothStep(0.035f, 0.26f, luma) * (1f - smoothStep(0.68f, 0.93f, luma))
-                    val highlightProtection = 1f - smoothStep(0.76f, 0.98f, luma)
-                    val ambientProtection = (1f - smoothStep(0.58f, 0.94f, localAmbient)).coerceIn(0.12f, 1f)
-                    val backgroundProtection = if (mask != null) (0.10f + 0.90f * person) else 1f
-                    val exposureNeed = (0.72f + scene.shadowRatio * 0.55f - scene.highlightRatio * 0.42f)
-                        .coerceIn(0.48f, 1.12f)
-                    // Shadow-first fill with a soft highlight shoulder to avoid a pasted-on flash look.
-                    // Lightweight light-transport approximation: indirect bounce fills
-                    // subject shadows, while a narrow feathered edge wrap blends the
-                    // flash into hair/clothing boundaries without bright cut-out halos.
-                    val edgeBand = if (mask != null) {
-                        smoothStep(0.10f, 0.38f, personConfidence) *
-                            (1f - smoothStep(0.58f, 0.94f, personConfidence))
-                    } else 0f
-                    val bounceLight = person * shadowWeight *
-                        (0.055f + (scene.backgroundLuma - scene.subjectLuma).coerceIn(0f, 0.55f) * 0.10f) *
-                        (1f - ambientValue * 0.45f)
-                    val lightWrap = edgeBand * radial * (0.018f + amount * 0.045f) *
-                        (1f - smoothStep(0.72f, 0.97f, luma))
-                    // Preserve local depth in naturally dark pockets rather than flattening
-                    // every shadow with uniform fill.
-                    val localDepth = (1f - (localAmbient - scene.averageLuma).coerceAtLeast(0f) * 0.22f)
-                        .coerceIn(0.88f, 1.04f)
-                    val recovery = amount * sceneFill * exposureNeed * flashField * backgroundProtection *
-                        ambientProtection * highlightProtection * localDepth *
-                        (0.58f * shadowWeight + 0.19f * midtoneWeight) + bounceLight + lightWrap
-                    // A restrained highlight shoulder gives lit midtones a soft flash
-                    // response without painting artificial glossy spots onto skin.
-                    val highlightShoulder = 1f - smoothStep(0.66f, 0.98f, luma) * 0.72f
-                    val restrainedRecovery = recovery * highlightShoulder
-                    val targetLuma = (luma + (1f - luma) * restrainedRecovery).coerceIn(0f, 0.975f)
-                    val gain = if (luma > 0.012f) (targetLuma / luma).coerceIn(1f, 1.48f) else 1f + restrainedRecovery * 1.12f
-                    val tonalBlend = (0.88f + shadowWeight * 0.12f).coerceIn(0.88f, 1f)
-                    val finalGain = 1f + (gain - 1f) * tonalBlend
+                    RelightLighting.shade(
+                        x = normalizedX[x],
+                        y = ny,
+                        luminance = luma,
+                        localLuminance = localAmbient,
+                        gradientX = gradientX,
+                        gradientY = gradientY,
+                        subjectMask = person,
+                        strength = amount,
+                        keyX = lightCenterX,
+                        keyY = lightCenterY,
+                        softness = softnessValue,
+                        falloff = falloffValue,
+                        ambientBalance = ambientValue,
+                        red = r,
+                        green = g,
+                        blue = b,
+                        output = relitRgb
+                    )
                     outputTile[rowOffset + x] = Color.argb(
                         Color.alpha(pixel),
-                        (r * finalGain).coerceIn(0f, 255f).roundToInt(),
-                        (g * finalGain).coerceIn(0f, 255f).roundToInt(),
-                        (b * finalGain).coerceIn(0f, 255f).roundToInt()
-                    )
-                }
+                        relitRgb[0].roundToInt(),
+                        relitRgb[1].roundToInt(),
+                        relitRgb[2].roundToInt()
+                    )                }
             }
             output.setPixels(outputTile, 0, working.width, 0, tileTop, working.width, tileRows)
         }
