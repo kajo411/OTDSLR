@@ -8,6 +8,23 @@ const LOOKS = [
   ["Nikon Z9", "Nikon Z9-inspired Picture Controls with precise tone, skin and highlight handling."],
   ["Leica", "Leica-inspired Film Looks with restrained color, tonal depth and expressive monochrome."]
 ];
+
+
+const LOOK_GUIDES = {
+  Auto: { description: "AI reads the photo and chooses a restrained profile that fits the scene. It does not apply anything until you press Apply Look.", source: "OTDSLR scene analysis", url: "" },
+  Natural: { description: "Keeps colors believable, with moderate contrast and smooth tonal transitions. A good everyday starting point.", source: "Hasselblad Natural Colour Solution (color and tone reference)", url: "https://master.hasselblad.com/learn/hasselblad-natural-colour-solution/" },
+  Portrait: { description: "Uses softer rendering around skin and gentler detail so portraits feel natural rather than over-sharpened.", source: "Sony Creative Look — PT / Portrait", url: "https://www.sony.ca/creativelook" },
+  Night: { description: "A custom OTDSLR night treatment intended to keep bright points controlled while retaining the atmosphere of darker scenes.", source: "OTDSLR custom look; not an official camera preset", url: "" },
+  Landscape: { description: "Designed for outdoor scenes, with clearer greens and blues while keeping color and contrast under control.", source: "Nikon Picture Controls — Landscape", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
+  Monochrom: { description: "Converts the image to black and white while shaping the separation between highlights, midtones, and shadows.", source: "Nikon Picture Controls / Sony Creative Look — Monochrome", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
+  CCD: { description: "A custom compact-digital inspired treatment with crisp color. It is an OTDSLR creative interpretation, not a specific camera sensor emulation.", source: "OTDSLR original creative look", url: "" },
+  Flash: { description: "A custom direct-flash inspired treatment. The result is a stylistic interpretation, not a simulation of a specific camera or flash unit.", source: "OTDSLR original creative look", url: "" },
+  Y2K: { description: "A custom early-digital inspired color treatment with a playful retro mood; it is not an official camera preset.", source: "OTDSLR original creative look", url: "" },
+  Hasselblad: { description: "Inspired by HNCS: natural-looking color, smooth transitions, and careful handling of subtle tones such as skin. The OTDSLR profile is an interpretation, not Hasselblad's proprietary processing.", source: "Hasselblad Natural Colour Solution (HNCS)", url: "https://master.hasselblad.com/learn/hasselblad-natural-colour-solution/" },
+  "Nikon Z9": { description: "Based on Nikon Picture Control concepts such as Standard, Neutral, Vivid, Portrait, Landscape, Flat, and Monochrome. This is an OTDSLR adaptation, not Nikon firmware.", source: "Nikon Picture Controls — official guide", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
+  Leica: { description: "Based on Leica's documented Film Looks: Standard, Vivid, Natural, Monochrome, and Monochrome High Contrast. OTDSLR recreates the broad character, not Leica's proprietary color science.", source: "Leica Looks — official guide", url: "https://leica-camera.com/en-US/photography/leica-looks" }
+};
+
 const HASSELBLAD_TYPES = [
   ["HASSELBLAD_NATURAL_COLOR", "Natural Color", "Balanced, refined color with gentle contrast and lifelike skin tones."],
   ["HASSELBLAD_PORTRAIT", "Portrait", "Soft skin-friendly color, calm highlights and elegant tonal separation."],
@@ -90,6 +107,7 @@ function LivePreviewImage({ src }) {
 function App() {
   const [tab, setTab] = useState("Edit");
   const [look, setLook] = useState(() => { try { return localStorage.getItem("otdslr.selectedLook") || "Auto"; } catch (_) { return "Auto"; } });
+  const [inspectedLook, setInspectedLook] = useState("Auto");
   const [original, setOriginal] = useState("");
   const [editResult, setEditResult] = useState("");
   const [relightResult, setRelightResult] = useState("");
@@ -136,7 +154,16 @@ function App() {
       : (LOOKS.find(item => item[0] === look) || LOOKS[0]);
   const isFamilySelected = family => family === "Hasselblad" ? look.startsWith("HASSELBLAD_") || look === "AI_HASSELBLAD" : family === "Nikon Z9" ? look.startsWith("NIKON_Z9_") || look === "AI_NIKON_Z9" : look.startsWith("LEICA_CAMERA_") || look === "AI_LEICA";
   const familyTheme = family => family === "Hasselblad" ? "family-hasselblad" : family === "Nikon Z9" ? "family-nikon" : family === "Leica" ? "family-leica" : "";
+
   const activeFamilyTheme = familyTheme(activeFamilyName);
+  const inspectedFamilyName = inspectedLook.startsWith("AI_HASSELBLAD") || inspectedLook.startsWith("HASSELBLAD_") ? "Hasselblad" : inspectedLook.startsWith("AI_NIKON_Z9") || inspectedLook.startsWith("NIKON_Z9_") ? "Nikon Z9" : inspectedLook.startsWith("AI_LEICA") || inspectedLook.startsWith("LEICA_CAMERA_") ? "Leica" : "";
+  const inspectedFamilyType = ALL_FAMILY_TYPES.find(item => item[0] === inspectedLook);
+  const inspectedGuide = inspectedFamilyType
+    ? { description: inspectedFamilyType[2], source: inspectedFamilyName === "Nikon Z9" ? "Nikon Picture Controls — official guide; OTDSLR interpretation" : inspectedFamilyName === "Leica" ? "Leica Film Looks — official guide; OTDSLR interpretation" : "Hasselblad HNCS — official color reference; OTDSLR interpretation", url: inspectedFamilyName === "Nikon Z9" ? LOOK_GUIDES["Nikon Z9"].url : inspectedFamilyName === "Leica" ? LOOK_GUIDES.Leica.url : LOOK_GUIDES.Hasselblad.url }
+    : inspectedLook.startsWith("AI_")
+      ? { description: "AI will inspect the photo and choose the most suitable profile from this family. Nothing is applied until you press Apply Look.", source: LOOK_GUIDES[inspectedFamilyName].source, url: LOOK_GUIDES[inspectedFamilyName].url }
+      : (LOOK_GUIDES[inspectedLook] || LOOK_GUIDES.Auto);
+  const inspectedDisplayName = inspectedFamilyType ? inspectedFamilyName + " · " + inspectedFamilyType[1] : inspectedLook.startsWith("AI_") ? inspectedFamilyName + " · AI Select" : inspectedLook;
 
 
   useEffect(() => { try { localStorage.setItem("otdslr.selectedLook", look); } catch (_) {} }, [look]);
@@ -253,10 +280,19 @@ function App() {
     log("RELIGHT_ANALYSIS", relightAnalyzed ? "User requested a fresh subject-mask analysis" : "User requested scene and subject analysis");
     if (!native("analyzeRelight")) setRelightAnalyzing(false);
   }
-  function applyLook() {
+  function applyLook(value = look) {
     if (!hasPhoto || busy || editResult) return;
     setProgress(0.02); setProgressText("Preparing photo");
-    log("PROCESS", "Apply pressed; look=" + look); native("applyPhoto", look);
+    log("PROCESS", "Apply pressed; look=" + value); native("applyPhoto", value);
+  }
+  function applyInspectedLook() {
+    if (!hasPhoto || busy) return;
+    const value = inspectedLook;
+    selectLook(value);
+    setTab("Edit");
+    setProgress(0.02); setProgressText("Preparing photo");
+    log("PROCESS", "Look detail Apply pressed; look=" + value);
+    native("applyPhoto", value);
   }
   function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed for " + resultMode); native("savePhoto", resultMode === "Relight" ? "relight" : "edit"); } }
   function queueRelightPreview(value = relightValue.current, previewOnly = true) {
@@ -381,7 +417,7 @@ function App() {
         </section>
         <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzing ? "AI LIGHTING ANALYSIS IN PROGRESS" : "NATURAL FILL · ORIGINAL DETAIL PRESERVED"}</span><AppButton className="secondary-action" disabled={!hasPhoto || busy || relightAnalyzing} onClick={resetPhoto}>Reset photo</AppButton></div>
       </section>}
-      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key="preset-counter"><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <AppButton key={item[0]} className={"catalog-card " + familyTheme(item[0]) + " " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "chosen" : "")} onClick={() => {selectLook(PROFILE_FAMILIES[item[0]] ? "AI_" + (item[0] === "Nikon Z9" ? "NIKON_Z9" : item[0].toUpperCase()) : item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? <><Icon name="check"/> SELECTED</> : PROFILE_FAMILIES[item[0]] ? "CHOOSE TYPE" : "TAP TO USE"}</span></AppButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
+      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key="preset-counter"><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Choose a look to read what it does. Your photo will not change until you tap Apply Look.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => { const value = PROFILE_FAMILIES[item[0]] ? "AI_" + (item[0] === "Nikon Z9" ? "NIKON_Z9" : item[0].toUpperCase()) : item[0]; const selected = inspectedLook === value; return <AppButton key={item[0]} className={"catalog-card " + familyTheme(item[0]) + (selected ? " chosen" : "")} aria-pressed={selected} onClick={() => { pulseHaptic(); setInspectedLook(value); }}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{selected ? <><Icon name="check"/> DETAILS SHOWN</> : "VIEW DETAILS"}</span></AppButton>; })}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL LOOKS</p><section className="look-detail-card" aria-live="polite"><div className="look-detail-head"><div><p className="eyebrow">LOOK DESCRIPTION</p><h2>{inspectedDisplayName}</h2></div><span className="look-detail-tag">NOT APPLIED</span></div><p className="look-detail-copy">{inspectedGuide.description}</p><div className="look-source"><span>SOURCE</span>{inspectedGuide.url ? <a href={inspectedGuide.url} target="_blank" rel="noreferrer">{inspectedGuide.source} ↗</a> : <b>{inspectedGuide.source}</b>}</div><AppButton className="main-action look-detail-apply" onClick={applyInspectedLook} disabled={!hasPhoto || busy}><Icon name="sparkle"/>{busy ? "Processing…" : "Apply Look"}</AppButton>{!hasPhoto && <small className="look-detail-note">Choose a photo in the Edit tab first. This selection is only a description preview.</small>}</section></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{resultMode === "Relight" && relightResult ? "RELIGHT VERSION" : editResult ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><AppButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</AppButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
     <nav className="bottom-nav"  role="tablist" aria-label="Main sections">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} role="tab" aria-selected={tab === name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span></button>)}</nav>
