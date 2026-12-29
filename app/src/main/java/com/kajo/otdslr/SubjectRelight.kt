@@ -1,0 +1,162 @@
+package com.kajo.otdslr
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.SegmentationMask
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/**
+ * Automatic, local subject-aware exposure balancing.
+ *
+ * ML Kit supplies a soft foreground confidence mask. We use it only to lift
+ * the detected person slightly and tame bright background areas; no blur,
+ * cut-out, face reshaping, or synthetic detail is added.
+ */
+object SubjectRelight {
+    private data class MaskData(
+        val width: Int,
+        val height: Int,
+        val values: FloatArray
+    )
+
+    suspend fun apply(source: Bitmap, edited: Bitmap): Bitmap? {
+        val mask = detectPerson(source) ?: return null
+        if (mask.width < 2 || mask.height < 2) return null
+
+        val output = Bitmap.createBitmap(edited.width, edited.height, Bitmap.Config.ARGB_8888)
+        val sourceRow = IntArray(source.width)
+        val editedRow = IntArray(edited.width)
+        val outputRow = IntArray(edited.width)
+        val x0Lookup = IntArray(edited.width)
+        val x1Lookup = IntArray(edited.width)
+        val xWeightLookup = FloatArray(edited.width)
+
+        for (x in 0 until edited.width) {
+            val mx = x.toFloat() * (mask.width - 1) / (edited.width - 1).coerceAtLeast(1)
+            val x0 = floor(mx).toInt().coerceIn(0, mask.width - 1)
+            x0Lookup[x] = x0
+            x1Lookup[x] = (x0 + 1).coerceAtMost(mask.width - 1)
+            xWeightLookup[x] = (mx - x0).coerceIn(0f, 1f)
+        }
+
+        for (y in 0 until edited.height) {
+            source.getPixels(sourceRow, 0, source.width, 0, y, source.width, 1)
+            edited.getPixels(editedRow, 0, edited.width, 0, y, edited.width, 1)
+            val my = y.toFloat() * (mask.height - 1) / (edited.height - 1).coerceAtLeast(1)
+            val y0 = floor(my).toInt().coerceIn(0, mask.height - 1)
+            val y1 = (y0 + 1).coerceAtMost(mask.height - 1)
+            val wy = (my - y0).coerceIn(0f, 1f)
+            val row0 = y0 * mask.width
+            val row1 = y1 * mask.width
+
+            for (x in 0 until edited.width) {
+                val x0 = x0Lookup[x]
+                val x1 = x1Lookup[x]
+                val wx = xWeightLookup[x]
+                val top = mask.values[row0 + x0] * (1f - wx) + mask.values[row0 + x1] * wx
+                val bottom = mask.values[row1 + x0] * (1f - wx) + mask.values[row1 + x1] * wx
+                val confidence = (top * (1f - wy) + bottom * wy).coerceIn(0f, 1f)
+                // Smooth confidence transitions to avoid a hard cutout edge.
+                val person = smoothStep(0.20f, 0.82f, confidence)
+
+                val original = sourceRow[x.coerceIn(0, source.width - 1)]
+                val sourceLuma = (54 * Color.red(original) + 183 * Color.green(original) +
+                    19 * Color.blue(original)) / (256f * 255f)
+                val pixel = editedRow[x]
+                var r = Color.red(pixel).toFloat()
+                var g = Color.green(pixel).toFloat()
+                var b = Color.blue(pixel).toFloat()
+
+                // Gently lift a person without washing out already bright skin/clothes.
+                val editedLuma = (54f * r + 183f * g + 19f * b) / 256f
+                val subjectHeadroom = ((0.92f - editedLuma / 255f) / 0.42f).coerceIn(0f, 1f)
+                val subjectGain = 1f + person * 0.095f * subjectHeadroom
+
+                // Only pull down bright background regions; preserve darker scenery.
+                val brightBackground = smoothStep(0.48f, 0.82f, sourceLuma) * (1f - person)
+                val backgroundGain = 1f - brightBackground * 0.105f
+
+                val gain = (subjectGain * backgroundGain).coerceIn(0.86f, 1.11f)
+                r = (r * gain).coerceIn(0f, 255f)
+                g = (g * gain).coerceIn(0f, 255f)
+                b = (b * gain).coerceIn(0f, 255f)
+                outputRow[x] = Color.argb(Color.alpha(pixel), r.roundToInt(), g.roundToInt(), b.roundToInt())
+            }
+            output.setPixels(outputRow, 0, edited.width, 0, y, edited.width, 1)
+        }
+        return output
+    }
+
+    private suspend fun detectPerson(source: Bitmap): MaskData? {
+        val maxSide = 1024
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))
+        val input = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                source,
+                (source.width * scale).roundToInt().coerceAtLeast(1),
+                (source.height * scale).roundToInt().coerceAtLeast(1),
+                true
+            )
+        } else source
+
+        val options = SelfieSegmenterOptions.Builder()
+            .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
+            .enableRawSizeMask()
+            .build()
+        val segmenter = Segmentation.getClient(options)
+        val closed = AtomicBoolean(false)
+        fun closeSegmenter() {
+            if (closed.compareAndSet(false, true)) segmenter.close()
+        }
+
+        return try {
+            suspendCancellableCoroutine { continuation ->
+                continuation.invokeOnCancellation { closeSegmenter() }
+                segmenter.process(InputImage.fromBitmap(input, 0))
+                    .addOnSuccessListener { result ->
+                        try {
+                            val width = result.width
+                            val height = result.height
+                            val buffer = result.buffer.duplicate().order(ByteOrder.nativeOrder())
+                            val values = FloatArray(width * height)
+                            buffer.rewind()
+                            for (i in values.indices) {
+                                if (buffer.remaining() < 4) break
+                                values[i] = buffer.float.coerceIn(0f, 1f)
+                            }
+                            if (continuation.isActive) {
+                                continuation.resume(MaskData(width, height, values))
+                            }
+                        } catch (_: Exception) {
+                            if (continuation.isActive) continuation.resume(null)
+                        } finally {
+                            closeSegmenter()
+                            if (input !== source && !input.isRecycled) input.recycle()
+                        }
+                    }
+                    .addOnFailureListener {
+                        if (continuation.isActive) continuation.resume(null)
+                        closeSegmenter()
+                        if (input !== source && !input.isRecycled) input.recycle()
+                    }
+            }
+        } catch (_: Exception) {
+            closeSegmenter()
+            if (input !== source && !input.isRecycled) input.recycle()
+            null
+        }
+    }
+
+    private fun smoothStep(edge0: Float, edge1: Float, value: Float): Float {
+        val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+}
