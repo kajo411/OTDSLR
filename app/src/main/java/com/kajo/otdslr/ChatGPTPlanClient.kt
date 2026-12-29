@@ -167,6 +167,9 @@ object ChatGPTPlanClient {
             throw IllegalStateException("ChatGPT sign-in timed out or was cancelled. Please try again.", error)
         }
 
+        require(callback.host == "127.0.0.1" && callback.path == "/auth/callback") {
+            "Unexpected ChatGPT sign-in callback."
+        }
         require(callback.getQueryParameter("state") == state) { "Sign-in state validation failed." }
         val oauthError = callback.getQueryParameter("error")
         require(oauthError == null) { "ChatGPT authorization was not completed: ${oauthError ?: "cancelled"}" }
@@ -297,6 +300,10 @@ object ChatGPTPlanClient {
             ?: error("Could not load OpenAI signing keys.")
         val jwk = (0 until jwks.length()).map { jwks.getJSONObject(it) }
             .firstOrNull { it.optString("kid") == kid } ?: error("Unknown OpenAI signing key.")
+        require(jwk.optString("kty") == "RSA") { "Unexpected OpenAI signing key type." }
+        require(jwk.optString("alg").let { it.isBlank() || it == "RS256" }) {
+            "Unexpected OpenAI signing algorithm."
+        }
         val modulus = BigInteger(1, Base64.decode(jwk.getString("n"), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
         val exponent = BigInteger(1, Base64.decode(jwk.getString("e"), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
         val publicKey = KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(modulus, exponent))
@@ -341,7 +348,24 @@ object ChatGPTPlanClient {
         connection.setRequestProperty("Content-Type", "application/json")
         connection.setRequestProperty("Accept", "text/event-stream")
         connection.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
-        val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+        val statusCode = connection.responseCode
+        if (statusCode !in 200..299) {
+            val errorBody = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            connection.disconnect()
+            val apiError = runCatching {
+                JSONObject(errorBody).optJSONObject("error")
+            }.getOrNull()
+            val code = apiError?.optString("code").orEmpty()
+            val message = when (code) {
+                "subscription_sharing_usage_limit_exceeded",
+                "subscription_sharing_usage_unavailable" ->
+                    "ChatGPT usage limit reached or unavailable. Check the usage controls in your ChatGPT account."
+                else -> apiError?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: "ChatGPT analysis request failed (HTTP $statusCode)."
+            }
+            throw IllegalStateException(message)
+        }
+        val stream = connection.inputStream
         val reader = BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8))
         val result = StringBuilder()
         var completed = false
