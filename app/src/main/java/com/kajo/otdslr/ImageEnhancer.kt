@@ -224,42 +224,38 @@ object ImageEnhancer {
                 val highlightTone = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
                 when (profile) {
                     "LEICA_PORTRAIT" -> {
-                        r += 1.15f * highlightTone
-                        g += 0.30f * highlightTone
-                        b -= 0.55f * highlightTone
+                        r += (1.15f * highlightTone).roundToInt()
+                        g += (0.30f * highlightTone).roundToInt()
+                        b -= (0.55f * highlightTone).roundToInt()
                     }
                     "LEICA_NIGHT" -> {
-                        r -= 1.0f * shadowTone
-                        g += 0.25f * shadowTone
-                        b += 2.8f * shadowTone
-                        r += 1.2f * highlightTone
+                        r -= (1.0f * shadowTone).roundToInt()
+                        g += (0.25f * shadowTone).roundToInt()
+                        b += (2.8f * shadowTone).roundToInt()
+                        r += (1.2f * highlightTone).roundToInt()
                     }
                     "LEICA_LANDSCAPE" -> {
-                        g += 2.0f * midtoneWeight
-                        b += 1.35f * midtoneWeight
-                        r += 0.45f * highlightTone
+                        g += (2.0f * midtoneWeight).roundToInt()
+                        b += (1.35f * midtoneWeight).roundToInt()
+                        r += (0.45f * highlightTone).roundToInt()
                     }
                     "DIGICAM_CCD" -> {
-                        r += 1.8f * highlightTone
-                        g += 0.45f * midtoneWeight
-                        b += 1.5f * shadowTone
+                        r += (1.8f * highlightTone).roundToInt()
+                        g += (0.45f * midtoneWeight).roundToInt()
+                        b += (1.5f * shadowTone).roundToInt()
                     }
                     "DIGICAM_FLASH" -> {
                         val flashCurve = (gradeLuma - 0.42f) * 0.075f * 255f
-                        r += flashCurve + 0.8f * highlightTone
-                        g += flashCurve * 0.92f
-                        b += flashCurve * 0.82f - 0.45f * highlightTone
+                        r += (flashCurve + 0.8f * highlightTone).roundToInt()
+                        g += (flashCurve * 0.92f).roundToInt()
+                        b += (flashCurve * 0.82f - 0.45f * highlightTone).roundToInt()
                     }
                     "DIGICAM_Y2K" -> {
-                        r += 2.6f * highlightTone + 0.7f * shadowTone
-                        g -= 0.35f * shadowTone
-                        b += 2.0f * shadowTone - 1.0f * highlightTone
+                        r += (2.6f * highlightTone + 0.7f * shadowTone).roundToInt()
+                        g -= (0.35f * shadowTone).roundToInt()
+                        b += (2.0f * shadowTone - 1.0f * highlightTone).roundToInt()
                     }
                 }
-                r = r.roundToInt().coerceIn(0, 255).toFloat()
-                g = g.roundToInt().coerceIn(0, 255).toFloat()
-                b = b.roundToInt().coerceIn(0, 255).toFloat()
-
                 // Lightroom-inspired highlight recovery: a smooth shoulder starts
                 // before white clipping and compresses the brightest tones gradually.
                 // RGB is scaled together so the lamp's remaining color is preserved.
