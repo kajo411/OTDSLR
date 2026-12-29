@@ -216,6 +216,7 @@ private fun GlassPanel(
         }
     )
 }
+@Composable
 private fun OtdslrEditor(
     loadPhoto: suspend (Uri) -> Bitmap?,
     savePhoto: suspend (Bitmap) -> Boolean
