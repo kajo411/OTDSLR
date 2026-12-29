@@ -391,7 +391,7 @@ object ChatGPTPlanClient {
             throw IllegalStateException(error?.takeIf { it.isNotBlank() } ?: "ChatGPT sign-in request failed.")
         }
         connection.disconnect()
-        JSONObject(response)
+        return JSONObject(response)
     }
 
     private fun requestJson(endpoint: String, method: String, token: String?, body: JSONObject?): JSONObject {
