@@ -21,6 +21,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.material.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -42,6 +49,8 @@ class MainActivity : ComponentActivity() {
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
     private val pageReady = AtomicBoolean(false)
+    private val reactReady = mutableStateOf(false)
+    private val startupMessage = mutableStateOf("Starting OTDSLR…")
 
     private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) {
@@ -80,6 +89,7 @@ class MainActivity : ComponentActivity() {
             .build()
 
         setContent {
+            Box(modifier = Modifier.fillMaxSize()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
@@ -109,8 +119,13 @@ class MainActivity : ComponentActivity() {
                                 return request.url.host != "appassets.androidplatform.net"
                             }
 
+                            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                                runOnUiThread { startupMessage.value = "Loading local interface…" }
+                            }
+
                             override fun onPageFinished(view: WebView, url: String) {
                                 pageReady.set(true)
+                                runOnUiThread { startupMessage.value = "Page loaded. Waiting for React…" }
                                 dispatch("onNativeReady", "{}")
                                 view.postDelayed({
                                     view.evaluateJavascript("(document.getElementById('root')?.children.length || 0).toString()") { result ->
@@ -132,11 +147,19 @@ class MainActivity : ComponentActivity() {
                 },
                 update = { webView = it }
             )
+            if (!reactReady.value) {
+                Column(modifier = Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("OTDSLR", color = Color.White)
+                    Text(startupMessage.value, color = Color.LightGray)
+                }
+            }
+            }
         }
     }
 
     override fun onDestroy() {
         pageReady.set(false)
+        reactReady.value = false
         webView?.apply {
             removeJavascriptInterface("OTDSLR")
             stopLoading()
@@ -151,6 +174,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private inner class NativeBridge {
+        @JavascriptInterface fun reactReady() {
+            runOnUiThread { reactReady.value = true }
+        }
+
         @JavascriptInterface fun choosePhoto() {
             runOnUiThread {
                 photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
