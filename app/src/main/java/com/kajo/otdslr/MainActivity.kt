@@ -1,5 +1,6 @@
 package com.kajo.otdslr
 
+import android.app.Activity
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -143,11 +144,16 @@ private fun OtdslrEditor(
     var status by remember { mutableStateOf("Choose a photo to begin") }
     var deviceScan by remember { mutableStateOf<DeviceScanResult?>(null) }
     var isScanningDevice by remember { mutableStateOf(false) }
+    var chatGptConnected by remember { mutableStateOf(ChatGPTPlanClient.isConnected(androidx.compose.ui.platform.LocalContext.current)) }
+    var chatGptAccount by remember { mutableStateOf(ChatGPTPlanClient.accountLabel(androidx.compose.ui.platform.LocalContext.current)) }
+    var isConnectingChatGpt by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
     // Automatically inspect on-device AI and camera capabilities whenever the editor opens.
     LaunchedEffect(Unit) {
+        chatGptConnected = ChatGPTPlanClient.isConnected(context)
+        chatGptAccount = ChatGPTPlanClient.accountLabel(context)
         isScanningDevice = true
         deviceScan = runCatching {
             withContext(Dispatchers.IO) { DeviceAiScanner.scan(context) }
@@ -168,8 +174,17 @@ private fun OtdslrEditor(
                 if (bitmap == null) {
                     status = "Couldn't open this photo. Try another file."
                 } else {
-                    status = "AI is analyzing the scene and choosing the best camera character…"
-                    val decision = withContext(Dispatchers.IO) {
+                    status = if (ChatGPTPlanClient.isConnected(context)) {
+                        "ChatGPT is analyzing your photo and designing its camera treatment…"
+                    } else {
+                        "Local AI is analyzing your photo. Connect ChatGPT for Maximum AI Mode."
+                    }
+                    val decision = if (ChatGPTPlanClient.isConnected(context)) {
+                        val ai = ChatGPTPlanClient.analyzePhoto(
+                            context, bitmap, AiPromptBuilder.build("AUTO")
+                        )
+                        SceneDecision(ai.scene, ai.look, ai.reason, true, ai.prompt, "CHATGPT")
+                    } else {
                         PhotoSceneAnalyzer.analyze(bitmap)
                     }
                     analysis = decision
@@ -179,7 +194,7 @@ private fun OtdslrEditor(
                     }
                     enhanced = editResult.bitmap
                     showOriginal = false
-                    val engine = if (decision.aiPowered) "Gemini Nano" else "on-device image recognition"
+                    val engine = decision.engine
                     status = if (editResult.personBokehApplied) {
                         "$engine chose ${decision.look} • person separation applied"
                     } else {
@@ -356,9 +371,7 @@ private fun OtdslrEditor(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("AI CAMERA MATCH", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text(
-                            if (analysis?.aiPowered == true) "GEMINI NANO"
-                            else if (analysis != null) "ON-DEVICE AI"
-                            else "AUTO",
+                            analysis?.engine ?: "AUTO",
                             color = Muted,
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -374,6 +387,11 @@ private fun OtdslrEditor(
                         color = Muted,
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (!analysis?.prompt.isNullOrBlank()) {
+                        HorizontalDivider(color = PanelRaised)
+                        Text("AI EDIT PROMPT", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(analysis?.prompt.orEmpty(), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
 
@@ -431,7 +449,8 @@ private fun OtdslrEditor(
             HorizontalDivider(color = PanelRaised)
             Spacer(Modifier.height(14.dp))
             Text(
-                "ON-DEVICE PROCESSING  •  NO API QUOTA  •  ORIGINAL PHOTO KEPT",
+                if (chatGptConnected) "CHATGPT PLAN ANALYSIS  •  LOCAL PHOTO EDITING  •  ORIGINAL KEPT"
+                else "LOCAL AI MODE  •  NO CHATGPT LOGIN  •  ORIGINAL KEPT",
                 color = Muted,
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center
