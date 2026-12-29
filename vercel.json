@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/edit.ts": {
+      "maxDuration": 60
+    }
+  }
+}
