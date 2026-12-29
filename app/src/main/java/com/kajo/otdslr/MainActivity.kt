@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -29,8 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,7 +50,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(11, 12, 14)
         window.navigationBarColor = android.graphics.Color.rgb(11, 12, 14)
-        window.decorView.systemUiVisibility = 0
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent { OtdslrEditor(::decodePhoto, ::savePhoto, CloudAiEditor::edit) }
     }
 
@@ -147,7 +146,6 @@ private fun OtdslrEditor(
     var isProcessing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose a photo to begin") }
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !isProcessing) scope.launch {
@@ -180,8 +178,11 @@ private fun OtdslrEditor(
         Column(
             modifier = Modifier.fillMaxSize()
                 .background(Ink)
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = 20.dp)
+                .padding(top = 18.dp, bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -275,7 +276,40 @@ private fun OtdslrEditor(
                 Looks.forEach { look ->
                     val selected = selectedLook == look
                     Surface(
-                        onClick = { selectedLook = look },
+                        onClick = {
+                            selectedLook = look
+                            val source = original
+                            if (source == null) {
+                                status = "Choose a photo first, then tap a camera look"
+                            } else {
+                                scope.launch {
+                                    isProcessing = true
+                                    status = "Sending photo to cloud AI • $look…"
+                                    try {
+                                        val prompt = buildString {
+                                            append(AiPromptBuilder.build(look))
+                                            if (portraitBokeh) {
+                                                append("\n\nApply natural depth-aware background blur at " +
+                                                    (bokehStrength * 100).toInt() +
+                                                    "% strength. Keep the subject sharp and unchanged.")
+                                            }
+                                        }
+                                        val result = withContext(Dispatchers.IO) { editPhoto(source, prompt) }
+                                        enhanced = result
+                                        showOriginal = false
+                                        status = "Cloud AI edit complete • $look look"
+                                    } catch (error: IllegalStateException) {
+                                        status = error.message ?: "Cloud AI is not configured yet"
+                                    } catch (_: OutOfMemoryError) {
+                                        status = "Photo is too large to process"
+                                    } catch (_: Exception) {
+                                        status = "Cloud AI edit failed. Check connection and try again."
+                                    } finally {
+                                        isProcessing = false
+                                    }
+                                }
+                            }
+                        },
                         enabled = !isProcessing,
                         shape = RoundedCornerShape(13.dp),
                         color = if (selected) Gold else Panel,
@@ -293,8 +327,6 @@ private fun OtdslrEditor(
             }
 
             Spacer(Modifier.height(18.dp))
-            AiPromptCard(look = selectedLook, onCopy = { clipboard.setText(AnnotatedString(it)) })
-
             Spacer(Modifier.height(18.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -358,51 +390,6 @@ private fun OtdslrEditor(
             }
 
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    val source = original ?: return@Button
-                    scope.launch {
-                        isProcessing = true
-                        status = "Sending photo to cloud AI…"
-                        try {
-                            val prompt = buildString {
-                                append(AiPromptBuilder.build(selectedLook))
-                                if (portraitBokeh) {
-                                    append("\n\nApply natural depth-aware background blur at " + (bokehStrength * 100).toInt() + "% strength. Keep the subject sharp and unchanged.")
-                                }
-                            }
-                            val result = withContext(Dispatchers.IO) { editPhoto(source, prompt) }
-                            enhanced = result
-                            showOriginal = false
-                            status = "Cloud AI edit complete • $selectedLook look"
-                        } catch (error: IllegalStateException) {
-                            status = error.message ?: "Cloud AI is not configured yet"
-                        } catch (_: OutOfMemoryError) {
-                            status = "Photo is too large to process"
-                        } catch (_: Exception) {
-                            status = "Cloud AI edit failed. Check connection and try again."
-                        } finally {
-                            isProcessing = false
-                        }
-                    }
-                },
-                enabled = original != null && !isProcessing,
-                modifier = Modifier.fillMaxWidth().height(58.dp),
-                shape = RoundedCornerShape(15.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Gold,
-                    contentColor = Ink,
-                    disabledContainerColor = PanelRaised,
-                    disabledContentColor = Muted
-                )
-            ) {
-                Text(
-                    if (isProcessing) "PROCESSING…" else "✦  DSLR AUTO",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-
             if (enhanced != null) {
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
