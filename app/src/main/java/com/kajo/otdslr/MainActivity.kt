@@ -470,7 +470,7 @@ class MainActivity : ComponentActivity() {
                             continue
                         }
                         val preview = withContext(Dispatchers.IO) {
-                            bitmapDataUrl(result, if (previewOnly) 640 else 2048, if (previewOnly) 72 else 90)
+                            bitmapDataUrl(result, if (previewOnly) 480 else 2048, if (previewOnly) 62 else 90)
                         }
                         if (previewOnly) {
                             val delivered = synchronized(relightRequestLock) {
