@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private val nativeBridge = NativeBridge()
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
+    private var relightBitmap: Bitmap? = null
     private var relightBaseBitmap: Bitmap? = null
     private var relightJob: Job? = null
     private val relightRequestLock = Any()
@@ -97,6 +98,8 @@ class MainActivity : ComponentActivity() {
                     relightJob = null
                     originalBitmap?.recycle()
                     editedBitmap?.recycle()
+                    relightBitmap?.recycle()
+                    relightBitmap = null
                     relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
                     relightBaseBitmap = null
                     originalBitmap = decoded
@@ -293,6 +296,7 @@ class MainActivity : ComponentActivity() {
         webView = null
         originalBitmap?.recycle()
         editedBitmap?.recycle()
+        relightBitmap?.recycle()
         relightBaseBitmap?.recycle()
         originalBitmap = null
         editedBitmap = null
@@ -327,11 +331,11 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun clearRelightBase() {
             relightJob?.cancel()
             synchronized(relightRequestLock) { pendingRelightRequest = null; relightJob = null }
-            relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
+            relightBitmap?.takeIf { it !== originalBitmap && !it.isRecycled }?.recycle()
+            relightBitmap = null
+            relightBaseBitmap?.takeIf { it !== originalBitmap && !it.isRecycled }?.recycle()
             relightBaseBitmap = null
-            editedBitmap?.takeIf { it !== originalBitmap && !it.isRecycled }?.recycle()
-            editedBitmap = null
-            logDebug("RELIGHT", "Working edit cleared; Relight will use the untouched original photo")
+            logDebug("RELIGHT", "Relight result cleared independently; Edit result is untouched")
         }
 
         @JavascriptInterface fun applyPhoto(look: String) {
@@ -376,7 +380,7 @@ class MainActivity : ComponentActivity() {
                         else -> "LEICA_NATURAL"
                     }
                     val result = withContext(Dispatchers.Default) {
-                        LocalPhotoEditor.edit(source, selectedLook, autoMode = look == "Auto") { progress, detail ->
+                        LocalPhotoEditor.edit(source, selectedLook, autoMode = false) { progress, detail ->
                             runOnUiThread {
                                 dispatch("onProgress", JSONObject()
                                     .put("progress", progress)
@@ -385,7 +389,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    logDebug("PROCESS", "Processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
+                    logDebug("PROCESS", "Edit-only processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
                     editedBitmap = result.bitmap
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
@@ -457,18 +461,18 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
-                    logDebug("RELIGHT_AUTO", "Starting one-tap scene-aware fill-light render")
+                    logDebug("RELIGHT_AUTO", "Starting isolated, restrained one-tap fill-light render")
                     val result = withContext(Dispatchers.Default) {
                         SubjectRelight.prepare(source, forceReanalyze = true)
                         val settings = SubjectRelight.autoSettings(source)
                         // Each mode is a complete lighting recipe: intensity and
                         // advanced light shaping are tuned together.
                         val profile = when (mode.lowercase()) {
-                            "soft" -> Triple(0.72f, 0.92f, 0.24f) to 0.76f
-                            "strong" -> Triple(1.24f, 0.66f, 0.52f) to 0.40f
-                            else -> Triple(1.0f, 0.80f, 0.38f) to 0.58f
+                            "soft" -> Triple(0.42f, 0.94f, 0.22f) to 0.30f
+                            "strong" -> Triple(0.78f, 0.78f, 0.40f) to 0.38f
+                            else -> Triple(0.56f, 0.88f, 0.30f) to 0.32f
                         }
-                        val tunedStrength = (settings.strength * profile.first.first).coerceIn(0.16f, 0.96f)
+                        val tunedStrength = (settings.strength * profile.first.first).coerceIn(0.04f, 0.42f)
                         // Preserve the scene-analysis recipe, then bias it toward
                         // the selected creative mode instead of replacing it.
                         val tunedSoftness = (settings.softness * 0.58f +
@@ -486,10 +490,10 @@ class MainActivity : ComponentActivity() {
                         result.first.recycle()
                         throw IllegalStateException("The selected photo changed. Please try again.")
                     }
-                    editedBitmap?.takeIf { it !== source && !it.isRecycled }?.recycle()
-                    editedBitmap = result.first
+                    relightBitmap?.takeIf { it !== source && !it.isRecycled }?.recycle()
+                    relightBitmap = result.first
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.first, 2048, 92) }
-                    dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview)
+                    dispatch("onRelightApplied", JSONObject().put("dataUrl", preview)
                         .put("look", "AI Auto Relight").put("strength", result.second)
                         .put("width", result.first.width).put("height", result.first.height).toString())
                     logDebug("RELIGHT_AUTO", "AI fill-light completed; strength=" + result.second)
@@ -554,9 +558,9 @@ class MainActivity : ComponentActivity() {
                             else logDebug("RELIGHT_FRAME_DROP", "Discarded stale encoded frame at strength=$strength")
                             result.recycle()
                         } else {
-                            editedBitmap?.takeIf { it !== source && it !== result && !it.isRecycled }?.recycle()
-                            editedBitmap = result
-                            dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
+                            relightBitmap?.takeIf { it !== source && it !== result && !it.isRecycled }?.recycle()
+                            relightBitmap = result
+                            dispatch("onRelightApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
                             logDebug("RELIGHT", "Full-resolution relight committed at strength=$strength")
                         }
                     }
@@ -569,9 +573,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        @JavascriptInterface fun savePhoto() {
+        @JavascriptInterface fun savePhoto(target: String = "edit") {
             scope.launch {
-                val bitmap = editedBitmap ?: originalBitmap
+                val bitmap = if (target == "relight") relightBitmap ?: originalBitmap else editedBitmap ?: originalBitmap
                 if (bitmap == null) {
                     dispatch("onError", JSONObject().put("message", "Nothing to save yet.").toString())
                     return@launch
