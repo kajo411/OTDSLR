@@ -348,6 +348,39 @@ private fun GlassTabs(
 }
 
 @Composable
+private fun GlassMainTabBar(selected: String, onSelected: (String) -> Unit, modifier: Modifier = Modifier) {
+    val tabs = listOf("Edit", "Looks", "Export")
+    val icons = listOf("✎", "◈", "⇧")
+    val haptic = LocalHapticFeedback.current
+    val index by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = tabs.indexOf(selected).coerceAtLeast(0).toFloat(),
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "glass-main-tabs"
+    )
+    BoxWithConstraints(modifier.height(70.dp).clip(RoundedCornerShape(30.dp))
+        .background(Brush.linearGradient(listOf(Color(0xFF39424F).copy(alpha = 0.82f), Color(0xFF151A22).copy(alpha = 0.94f), Color(0xFF667487).copy(alpha = 0.34f))))
+        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.12f), GlassTint.copy(alpha = 0.30f))), RoundedCornerShape(30.dp))
+        .padding(5.dp)) {
+        val segment = maxWidth / tabs.size
+        Box(Modifier.offset(x = segment * index).width(segment).fillMaxHeight().clip(RoundedCornerShape(25.dp))
+            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color(0xFFB9D8F5).copy(alpha = 0.19f), Color.White.copy(alpha = 0.10f))))
+            .border(1.dp, Color.White.copy(alpha = 0.46f), RoundedCornerShape(25.dp)))
+        Row(Modifier.fillMaxSize()) {
+            tabs.forEachIndexed { i, tab ->
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(25.dp)).clickable {
+                    if (selected != tab) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSelected(tab) }
+                }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(icons[i], color = Color.White.copy(alpha = if (selected == tab) 1f else 0.68f), fontSize = 21.sp)
+                    Spacer(Modifier.height(2.dp))
+                    Text(tab, color = Color.White.copy(alpha = if (selected == tab) 1f else 0.62f), fontSize = 11.sp,
+                        fontWeight = if (selected == tab) FontWeight.SemiBold else FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun OtdslrEditor(
     loadPhoto: suspend (Uri) -> Bitmap?,
     savePhoto: suspend (Bitmap) -> Boolean
@@ -372,6 +405,7 @@ private fun OtdslrEditor(
     var portraitMode by remember { mutableStateOf(false) }
     var digicamMode by remember { mutableStateOf(false) }
     var digicamStyle by remember { mutableStateOf("CCD") }
+    var selectedMainTab by remember { mutableStateOf("Edit") }
     val scope = rememberCoroutineScope()
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
@@ -488,10 +522,11 @@ private fun OtdslrEditor(
             surface = Color(0xFF20242B), onSurface = Color(0xFFF4F1EA), secondary = Gold
         )
     ) {
+        Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF202733), Color(0xFF0D1016), Ink))).statusBarsPadding()
                 .navigationBarsPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 12.dp),
+                .padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 104.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             GlassPanel(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(28.dp)) {
@@ -502,6 +537,7 @@ private fun OtdslrEditor(
                 }
             }
 
+            if (selectedMainTab != "Looks") {
             Spacer(Modifier.height(12.dp))
             Box(
                 Modifier.fillMaxWidth().aspectRatio(0.96f)
@@ -620,7 +656,9 @@ private fun OtdslrEditor(
                 }
                 }
             }
+            }
 
+            if (selectedMainTab == "Looks") {
             Spacer(Modifier.height(12.dp))
             if (enhanced != null) {
                 Text(
@@ -789,6 +827,8 @@ private fun OtdslrEditor(
                 }
                 Spacer(Modifier.height(10.dp))
             }
+            }
+            if (selectedMainTab == "Edit") {
             Spacer(Modifier.height(10.dp))
             if (!isProcessing && status != "Done" && original != null) {
                 Text(status, color = Muted, style = MaterialTheme.typography.bodySmall,
@@ -837,8 +877,9 @@ private fun OtdslrEditor(
                     else -> "Apply"
                 }, fontWeight = FontWeight.Bold)
             }
+            }
 
-            if (enhanced != null) {
+            if (selectedMainTab == "Export" && enhanced != null) {
                 Spacer(Modifier.height(10.dp))
                 GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -924,6 +965,9 @@ private fun OtdslrEditor(
             }
 
             Spacer(Modifier.height(8.dp))
+        }
+        GlassMainTabBar(selectedMainTab, { selectedMainTab = it },
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 12.dp))
         }
 
         if (showPreview && original != null) {
