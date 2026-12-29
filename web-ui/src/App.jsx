@@ -135,6 +135,22 @@ function App() {
     ? [activeFamilyName + " · " + selectedFamilyType[1], selectedFamilyType[2]]
     : (LOOKS.find(item => item[0] === look) || LOOKS[0]);
   const isFamilySelected = family => family === "Hasselblad" ? look.startsWith("HASSELBLAD_") : family === "Nikon Z9" ? look.startsWith("NIKON_Z9_") : look.startsWith("LEICA_CAMERA_");
+  const familyTheme = family => family === "Hasselblad" ? "family-hasselblad" : family === "Nikon Z9" ? "family-nikon" : family === "Leica" ? "family-leica" : "";
+  const activeFamilyTheme = familyTheme(activeFamilyName);
+  function openProfileFamily(family) {
+    if (!PROFILE_FAMILIES[family] || !PROFILE_FAMILIES[family].length) {
+      notify("Camera profiles are unavailable");
+      log("PROFILE_MENU_ERROR", "No profile entries registered for " + family);
+      return;
+    }
+    setProfileFamilyOpen(family);
+    log("PROFILE_MENU", "Opened " + family + " profile submenu");
+  }
+  function chooseProfileType(value) {
+    selectLook(value);
+    setTab("Edit");
+    log("PROFILE_MENU", "Selected camera profile " + value);
+  }
 
   useEffect(() => { try { localStorage.setItem("otdslr.selectedLook", look); } catch (_) {} }, [look]);
 
@@ -348,11 +364,11 @@ function App() {
         </div>
         <div className="look-section">
           <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
-          <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => PROFILE_FAMILIES[item[0]] ? setProfileFamilyOpen(item[0]) : selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
+          <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + familyTheme(item[0]) + " " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => PROFILE_FAMILIES[item[0]] ? openProfileFamily(item[0]) : selectLook(item[0])}><span className={"look-dot tone-" + index}/><span className="look-pill-label">{item[0] === "Monochrom" ? "Mono" : item[0]}</span></GlassButton>)}</div>
           <div className="look-caption"><span>{activeLook[1]}</span><span>SUBTLE · NATURAL · DETAIL PRESERVED</span></div>
         </div>
         {busy && <div className="progress-block"><div className="progress-track"><i style={{width: Math.max(2, progress * 100) + "%"}}/></div><div><span>{progressText}</span><b>{Math.round(progress * 100)}%</b></div></div>}
-        <div className="primary-actions"><GlassButton className="secondary-action" onClick={choosePhoto}><Icon name="photo"/>{hasPhoto ? "Change photo" : "Choose photo"}</GlassButton><GlassButton className="main-action" onClick={applyLook} disabled={!hasPhoto || busy || !!edited}><Icon name="sparkle"/>{busy ? "Processing…" : edited ? "Look applied" : "Apply look"}</GlassButton></div>
+        <div className="primary-actions"><GlassButton className="secondary-action" onClick={choosePhoto}><Icon name="photo"/>{hasPhoto ? "Change photo" : "Choose photo"}</GlassButton><GlassButton className={"main-action " + activeFamilyTheme} onClick={applyLook} disabled={!hasPhoto || busy || !!edited}><Icon name="sparkle"/>{busy ? "Processing…" : edited ? "Look applied" : "Apply look"}</GlassButton></div>
         {edited && <button className="reset-link" onClick={resetPhoto}>Start again with original photo</button>}
       </section>}
       {tab === "Relight" && <section className="relight-view">
@@ -379,7 +395,7 @@ function App() {
         </section>
         <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzing ? "AI LIGHTING ANALYSIS IN PROGRESS" : "NATURAL FILL · ORIGINAL DETAIL PRESERVED"}</span><GlassButton className="secondary-action" disabled={!hasPhoto || busy || relightAnalyzing} onClick={resetPhoto}>Reset photo</GlassButton></div>
       </section>}
-      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {if(PROFILE_FAMILIES[item[0]]){setProfileFamilyOpen(item[0]);}else{selectLook(item[0]);setTab("Edit");}}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? <><Icon name="check"/> SELECTED</> : PROFILE_FAMILIES[item[0]] ? "CHOOSE TYPE" : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
+      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + familyTheme(item[0]) + " " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {if(PROFILE_FAMILIES[item[0]]){openProfileFamily(item[0]);}else{selectLook(item[0]);setTab("Edit");}}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? <><Icon name="check"/> SELECTED</> : PROFILE_FAMILIES[item[0]] ? "CHOOSE TYPE" : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
     <nav className="bottom-nav">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
@@ -401,7 +417,13 @@ function App() {
         </div>
       </section>
     </div>}
-    {profileFamilyOpen && <div className="modal-backdrop hasselblad-backdrop" onClick={() => setProfileFamilyOpen("")}>
+    {profileFamilyOpen && <div className={"modal-backdrop profile-family-backdrop " + familyTheme(profileFamilyOpen)} role="presentation" onClick={() => setProfileFamilyOpen("")}>
+       <section className="hasselblad-menu profile-family-menu" role="dialog" aria-modal="true" aria-label={profileFamilyOpen + " camera profiles"} onClick={event => event.stopPropagation()}>
+         <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>{profileFamilyOpen}</h2></div><GlassButton className="icon-button" onClick={() => setProfileFamilyOpen("")} aria-label={"Close " + profileFamilyOpen + " profiles"}><Icon name="close"/></GlassButton></div>
+         <p className="hasselblad-intro">Choose a rendering style. Each type is a separate profile; applying another look always starts from your original photo.</p>
+         <div className="hasselblad-type-list">{(PROFILE_FAMILIES[profileFamilyOpen] || []).map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => chooseProfileType(item[0])}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span className="hasselblad-type-copy"><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
+       </section>
+     </div>}
       <section className="hasselblad-menu" onClick={event => event.stopPropagation()}>
         <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>{profileFamilyOpen}</h2></div><GlassButton className="icon-button" onClick={() => setProfileFamilyOpen("")} aria-label={"Close " + profileFamilyOpen + " profiles"}><Icon name="close"/></GlassButton></div>
         <p className="hasselblad-intro">Choose a rendering style. Each type is a separate profile; applying another look always starts from your original photo.</p>
