@@ -1,6 +1,4 @@
 import React, { Component, useEffect, useRef, useState } from "react";
-import { GlassLayer } from "./liquid-glass/glass-layer";
-import { GlassLens } from "./liquid-glass/glass-lens";
 
 const LOOKS = [
   ["Auto", "Reads the scene and chooses a balanced camera profile automatically."], ["Natural", "True-to-life color, gentle contrast, and preserved skin tones."], ["Portrait", "Soft, flattering tones with natural-looking subject separation."],
@@ -46,11 +44,8 @@ function log(level, message) {
   if (level.indexOf("ERROR") >= 0) console.error("[OTDSLR]", safe);
 }
 
-function GlassButton(props) {
-  const selected = !!props["aria-selected"];
-  return <button type="button" data-glass-host="" role={props.role} aria-selected={props["aria-selected"]} className={"glass-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} disabled={props.disabled} aria-label={props["aria-label"]}>
-    <GlassLayer material="clear" pull swell />
-    {selected && <span className="glass-option-highlight" data-glass-highlight aria-hidden="true"/>}
+function AppButton(props) {
+  return <button type="button" role={props.role} aria-selected={props["aria-selected"]} className={"app-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} disabled={props.disabled} aria-label={props["aria-label"]}>
     {props.children}
   </button>;
 }
@@ -353,7 +348,7 @@ function App() {
     <header className="topbar">
       <div className="wordmark">OTD<span>SLR</span><small>PHOTO LAB</small></div>
       <div className="top-actions"><span className={"device-status " + (bridgeReady ? "ready" : "")}><i/>{bridgeReady ? "DEVICE READY" : "CONNECTING"}</span>
-        <GlassButton className="icon-button debug-button" onClick={() => setMenuOpen(true)} aria-label="Open features menu">···</GlassButton>
+        <AppButton className="icon-button debug-button" onClick={() => setMenuOpen(true)} aria-label="Open features menu">···</AppButton>
       </div>
     </header>
     <section className="content" key={tab} onTouchStart={beginPageSwipe} onTouchEnd={finishPageSwipe}>
@@ -361,18 +356,18 @@ function App() {
         <div className="intro-row"><div><p className="eyebrow">ONE-TAP PHOTO STUDIO</p><h1>Give every photo<br/><em>a camera's touch.</em></h1></div><div className="version-mark">01 <span>/ 04</span></div></div>
         <div className={"preview-frame " + (hasPhoto ? "has-photo" : "empty-preview")} onTouchStart={touchStart} onTouchMove={touchMove}>
           {currentImage ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
-            <GlassButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></GlassButton>}
-          {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{editResult && !showOriginal ? "EDITED PREVIEW" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setZoom(1)}>RESET VIEW</GlassButton></div>}
-          {hasPhoto && editResult && <GlassButton className="compare-button" onClick={() => setShowOriginal(value => !value)}><Icon name="compare"/>{showOriginal ? "SHOW RESULT" : "BEFORE"}</GlassButton>}
+            <AppButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></AppButton>}
+          {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{editResult && !showOriginal ? "EDITED PREVIEW" : "ORIGINAL PHOTO"}</span><AppButton className="preview-action" onClick={() => setZoom(1)}>RESET VIEW</AppButton></div>}
+          {hasPhoto && editResult && <AppButton className="compare-button" onClick={() => setShowOriginal(value => !value)}><Icon name="compare"/>{showOriginal ? "SHOW RESULT" : "BEFORE"}</AppButton>}
           {busy && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Developing your photo</b><small>{progressText}</small></div>}
         </div>
         <div className="look-section">
           <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
-          <div className="look-strip" data-no-tab-swipe data-glass-host role="tablist" aria-label="Camera looks" onScroll={handleLookScroll}><GlassLens value={activeFamilyName || look} orientation="horizontal"/>{LOOKS.map((item, index) => { const selected = PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]; return <GlassButton key={item[0]} role="tab" aria-selected={selected} className={"look-pill " + familyTheme(item[0]) + " " + (selected ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => PROFILE_FAMILIES[item[0]] ? openProfileFamily(item[0]) : selectLook(item[0])}><span className={"look-dot tone-" + index}/><span className="look-pill-label">{item[0] === "Monochrom" ? "Mono" : item[0]}</span></GlassButton>; })}</div>
+          <div className="look-strip" data-no-tab-swipe  role="tablist" aria-label="Camera looks" onScroll={handleLookScroll}>{LOOKS.map((item, index) => { const selected = PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]; return <AppButton key={item[0]} role="tab" aria-selected={selected} className={"look-pill " + familyTheme(item[0]) + " " + (selected ? "selected " + (glassPulse % 2) : "")} onClick={() => PROFILE_FAMILIES[item[0]] ? openProfileFamily(item[0]) : selectLook(item[0])}><span className={"look-dot tone-" + index}/><span className="look-pill-label">{item[0] === "Monochrom" ? "Mono" : item[0]}</span></AppButton>; })}</div>
           <div className="look-caption"><span>{activeLook[1]}</span><span>SUBTLE · NATURAL · DETAIL PRESERVED</span></div>
         </div>
         {busy && <div className="progress-block"><div className="progress-track"><i style={{width: Math.max(2, progress * 100) + "%"}}/></div><div><span>{progressText}</span><b>{Math.round(progress * 100)}%</b></div></div>}
-        <div className="primary-actions"><GlassButton className="secondary-action" onClick={choosePhoto}><Icon name="photo"/>{hasPhoto ? "Change photo" : "Choose photo"}</GlassButton><GlassButton className={"main-action " + activeFamilyTheme} onClick={applyLook} disabled={!hasPhoto || busy || !!editResult}><Icon name="sparkle"/>{busy ? "Processing…" : editResult ? "Look applied" : "Apply look"}</GlassButton></div>
+        <div className="primary-actions"><AppButton className="secondary-action" onClick={choosePhoto}><Icon name="photo"/>{hasPhoto ? "Change photo" : "Choose photo"}</AppButton><AppButton className={"main-action " + activeFamilyTheme} onClick={applyLook} disabled={!hasPhoto || busy || !!editResult}><Icon name="sparkle"/>{busy ? "Processing…" : editResult ? "Look applied" : "Apply look"}</AppButton></div>
         {editResult && <button className="reset-link" onClick={resetPhoto}>Start again with original photo</button>}
       </section>}
       {tab === "Relight" && <section className="relight-view">
@@ -380,32 +375,32 @@ function App() {
         <div className="relight-title"><h1>Bring the<br/><em>light back.</em></h1><span>AI RELIGHT</span></div>
         <p className="view-copy">Natural fill-flash lighting, calculated from your photo. AI balances the subject with the existing scene instead of simply increasing brightness.</p>
         <div className={"preview-frame relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")}>
-          {currentImage ? <LivePreviewImage src={currentImage}/> : <GlassButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></GlassButton>}
-          {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{relightResult && !showOriginal ? "AI RELIGHT RESULT" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</GlassButton></div>}
+          {currentImage ? <LivePreviewImage src={currentImage}/> : <AppButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></AppButton>}
+          {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{relightResult && !showOriginal ? "AI RELIGHT RESULT" : "ORIGINAL PHOTO"}</span><AppButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</AppButton></div>}
           {relightAnalyzing && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Reading the light</b><small>Balancing subject and environment…</small></div>}
         </div>
-        <section className="relight-analysis-card auto-relight-card" data-glass-host><GlassLayer material="clear" swell={false} pull={false}/>
-          <div className="relight-mode-picker" data-glass-host role="tablist" aria-label="Relight strength"><GlassLens value={relightMode} orientation="horizontal"/>
-            {[["Soft", "Gentle, subtle fill"], ["Realistic", "Balanced DSLR-style flash"], ["Strong", "More noticeable subject lift"]].map(([mode, description]) => <GlassButton key={mode} role="tab" aria-selected={relightMode === mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing} aria-label={mode + ": " + description}><b>{mode}</b><small>{description}</small></GlassButton>)}
+        <section className="relight-analysis-card auto-relight-card" >
+          <div className="relight-mode-picker"  role="tablist" aria-label="Relight strength">
+            {[["Soft", "Gentle, subtle fill"], ["Realistic", "Balanced DSLR-style flash"], ["Strong", "More noticeable subject lift"]].map(([mode, description]) => <AppButton key={mode} role="tab" aria-selected={relightMode === mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing} aria-label={mode + ": " + description}><b>{mode}</b><small>{description}</small></AppButton>)}
           </div>
           <div className="analysis-copy"><span className={"analysis-indicator " + (relightAnalyzing ? "working" : relightAnalyzed ? "complete" : "")}><i/></span>
             <div><b>{relightAnalyzing ? "Creating natural fill light…" : relightAnalyzed && relightResult ? "AI Relight applied" : "One-tap AI Relight"}</b>
               <small>{relightAnalyzing ? "Analyzing subject exposure, background brightness and light falloff." : "AI detects underlit areas and applies soft, directional fill while protecting highlights and the original atmosphere."}</small>
             </div>
           </div>
-          <GlassButton className="main-action analysis-button auto-relight-button" onClick={() => { if (!hasPhoto || busy || relightAnalyzing) return; setRelightAnalyzing(true); setShowOriginal(false); setSaved(false); log("RELIGHT_AUTO", "One-tap AI Auto Relight requested"); if (!native("autoRelight", relightMode.toLowerCase())) setRelightAnalyzing(false); }} disabled={!hasPhoto || busy || relightAnalyzing}>
+          <AppButton className="main-action analysis-button auto-relight-button" onClick={() => { if (!hasPhoto || busy || relightAnalyzing) return; setRelightAnalyzing(true); setShowOriginal(false); setSaved(false); log("RELIGHT_AUTO", "One-tap AI Auto Relight requested"); if (!native("autoRelight", relightMode.toLowerCase())) setRelightAnalyzing(false); }} disabled={!hasPhoto || busy || relightAnalyzing}>
             <Icon name="sparkle"/>{relightAnalyzing ? "Working…" : relightAnalyzed && relightResult ? "Relight again" : "Auto Relight"}
-          </GlassButton>
+          </AppButton>
         </section>
-        <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzing ? "AI LIGHTING ANALYSIS IN PROGRESS" : "NATURAL FILL · ORIGINAL DETAIL PRESERVED"}</span><GlassButton className="secondary-action" disabled={!hasPhoto || busy || relightAnalyzing} onClick={resetPhoto}>Reset photo</GlassButton></div>
+        <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzing ? "AI LIGHTING ANALYSIS IN PROGRESS" : "NATURAL FILL · ORIGINAL DETAIL PRESERVED"}</span><AppButton className="secondary-action" disabled={!hasPhoto || busy || relightAnalyzing} onClick={resetPhoto}>Reset photo</AppButton></div>
       </section>}
-      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + familyTheme(item[0]) + " " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {if(PROFILE_FAMILIES[item[0]]){openProfileFamily(item[0]);}else{selectLook(item[0]);setTab("Edit");}}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? <><Icon name="check"/> SELECTED</> : PROFILE_FAMILIES[item[0]] ? "CHOOSE TYPE" : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
-      {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{resultMode === "Relight" && relightResult ? "RELIGHT VERSION" : editResult ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
+      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>12</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <AppButton key={item[0]} className={"catalog-card " + familyTheme(item[0]) + " " + ((PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? "chosen " + (glassPulse % 2) : "")} onClick={() => {if(PROFILE_FAMILIES[item[0]]){openProfileFamily(item[0]);}else{selectLook(item[0]);setTab("Edit");}}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(PROFILE_FAMILIES[item[0]] ? isFamilySelected(item[0]) : look === item[0]) ? <><Icon name="check"/> SELECTED</> : PROFILE_FAMILIES[item[0]] ? "CHOOSE TYPE" : "TAP TO USE"}</span></AppButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
+      {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{resultMode === "Relight" && relightResult ? "RELIGHT VERSION" : editResult ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><AppButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</AppButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
-    <nav className="bottom-nav" data-glass-host role="tablist" aria-label="Main sections"><GlassLens value={tab} orientation="horizontal"/>{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} role="tab" aria-selected={tab === name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}>{tab === name && <span className="nav-glass-highlight" data-glass-highlight aria-hidden="true"/>}<span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span></button>)}</nav>
+    <nav className="bottom-nav"  role="tablist" aria-label="Main sections">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} role="tab" aria-selected={tab === name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}>{tab === name && }<span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span></button>)}</nav>
     {menuOpen && <div className="modal-backdrop feature-backdrop" onClick={() => setMenuOpen(false)}>
-      <section className="feature-menu" data-glass-host onClick={event => event.stopPropagation()}><GlassLayer material="clear" swell={false} pull={false}/>
-        <div className="modal-head"><div><p className="eyebrow">OTDSLR · PHOTO LAB</p><h2>Features</h2></div><GlassButton className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close"/></GlassButton></div>
+      <section className="feature-menu"  onClick={event => event.stopPropagation()}>
+        <div className="modal-head"><div><p className="eyebrow">OTDSLR · PHOTO LAB</p><h2>Features</h2></div><AppButton className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close"/></AppButton></div>
         <p className="feature-intro">Everything you can do in your photo studio.</p>
         <div className="feature-list">
           <div className="feature-row"><span className="feature-icon"><Icon name="sparkle"/></span><span><b>One-tap photo processing</b><small>Apply a camera-inspired look to your photo.</small></span></div>
@@ -416,20 +411,20 @@ function App() {
           <div className="feature-row"><span className="feature-icon">⌁</span><span><b>Touch feedback</b><small>Native Android haptics on supported controls.</small></span></div>
         </div>
         <div className="feature-actions">
-          <GlassButton className="secondary-action" onClick={() => {setMenuOpen(false);navigateTo("Looks");}}>Explore looks</GlassButton>
-          <GlassButton className="main-action" onClick={() => {setMenuOpen(false);openDebug();}}>Debug log</GlassButton>
+          <AppButton className="secondary-action" onClick={() => {setMenuOpen(false);navigateTo("Looks");}}>Explore looks</AppButton>
+          <AppButton className="main-action" onClick={() => {setMenuOpen(false);openDebug();}}>Debug log</AppButton>
         </div>
       </section>
     </div>}
     {profileFamilyOpen && <div className={"modal-backdrop profile-family-backdrop " + familyTheme(profileFamilyOpen)} role="presentation" onClick={() => setProfileFamilyOpen("")}>
-       <section className="hasselblad-menu profile-family-menu" data-glass-host role="dialog" aria-modal="true" aria-label={profileFamilyOpen + " camera profiles"} onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape") setProfileFamilyOpen(""); }} tabIndex={-1}><GlassLayer material="clear" swell={false} pull={false}/>
-         <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>{profileFamilyOpen}</h2></div><GlassButton className="icon-button" onClick={() => setProfileFamilyOpen("")} aria-label={"Close " + profileFamilyOpen + " profiles"}><Icon name="close"/></GlassButton></div>
+       <section className="hasselblad-menu profile-family-menu"  role="dialog" aria-modal="true" aria-label={profileFamilyOpen + " camera profiles"} onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape") setProfileFamilyOpen(""); }} tabIndex={-1}>
+         <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>{profileFamilyOpen}</h2></div><AppButton className="icon-button" onClick={() => setProfileFamilyOpen("")} aria-label={"Close " + profileFamilyOpen + " profiles"}><Icon name="close"/></AppButton></div>
          <p className="hasselblad-intro">Choose a rendering style. Each type is a separate profile; applying another look always starts from your original photo.</p>
-         <div className="hasselblad-type-list">{(PROFILE_FAMILIES[profileFamilyOpen] || []).map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => chooseProfileType(item[0])}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span className="hasselblad-type-copy"><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
+         <div className="hasselblad-type-list">{(PROFILE_FAMILIES[profileFamilyOpen] || []).map((item,index) => <AppButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => chooseProfileType(item[0])}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span className="hasselblad-type-copy"><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></AppButton>)}</div>
        </section>
      </div>}
     {toast && <div className="toast-message">{toast}</div>}
-    {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal" data-glass-host onClick={event => event.stopPropagation()}><GlassLayer material="clear" swell={false} pull={false}/><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></GlassButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><GlassButton className="secondary-action" onClick={openDebug}>Refresh</GlassButton><GlassButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</GlassButton></div></section></div>}
+    {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal"  onClick={event => event.stopPropagation()}><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><AppButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></AppButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><AppButton className="secondary-action" onClick={openDebug}>Refresh</AppButton><AppButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</AppButton></div></section></div>}
   </main>;
 }
 
