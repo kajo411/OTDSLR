@@ -12,6 +12,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
 import android.webkit.JavascriptInterface
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -87,12 +88,19 @@ class MainActivity : ComponentActivity() {
                         setBackgroundColor(android.graphics.Color.BLACK)
                         setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                         settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = false
+                        settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
+                        settings.loadsImagesAutomatically = true
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
                         settings.javaScriptCanOpenWindowsAutomatically = false
                         settings.setSupportMultipleWindows(false)
-                        webChromeClient = WebChromeClient()
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                android.util.Log.e("OTDSLR-WebView", "${message.message()} [${message.sourceId()}:${message.lineNumber()}]")
+                                return true
+                            }
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                                 assetLoader.shouldInterceptRequest(request.url)
@@ -104,6 +112,18 @@ class MainActivity : ComponentActivity() {
                             override fun onPageFinished(view: WebView, url: String) {
                                 pageReady.set(true)
                                 dispatch("onNativeReady", "{}")
+                                view.postDelayed({
+                                    view.evaluateJavascript("(document.getElementById('root')?.children.length || 0).toString()") { result ->
+                                        if (result == "\"0\"") {
+                                            android.util.Log.e("OTDSLR-WebView", "React root stayed empty after page load")
+                                            view.loadDataWithBaseURL(
+                                                "https://appassets.androidplatform.net/",
+                                                "<!doctype html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><body style=\"margin:0;background:#000;color:#eee;font:15px system-ui;display:grid;place-items:center;min-height:100vh;text-align:center\"><main style=\"padding:28px\"><h2>OTDSLR couldn't start</h2><p>The app UI did not finish loading.</p><button onclick=\"location.reload()\" style=\"padding:12px 20px;border:0;border-radius:12px\">Try again</button></main></body>",
+                                                "text/html", "UTF-8", null
+                                            )
+                                        }
+                                    }
+                                }, 1400)
                             }
                         }
                         addJavascriptInterface(NativeBridge(), "OTDSLR")
