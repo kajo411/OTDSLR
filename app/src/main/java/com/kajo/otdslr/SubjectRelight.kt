@@ -38,6 +38,7 @@ object SubjectRelight {
         val shadowRatio: Float,
         val highlightRatio: Float,
         val verticalLightBias: Float,
+        val horizontalLightBias: Float,
         val subjectLuma: Float,
         val backgroundLuma: Float,
         val subjectShadowRatio: Float,
@@ -164,8 +165,12 @@ object SubjectRelight {
             var backgroundCount = 0f
             var top = 0f
             var bottom = 0f
+            var left = 0f
+            var right = 0f
             var topCount = 0
             var bottomCount = 0
+            var leftCount = 0
+            var rightCount = 0
             for (y in 0 until sample.height) {
                 currentCoroutineContext().ensureActive()
                 sample.getPixels(row, 0, sample.width, 0, y, sample.width, 1)
@@ -183,6 +188,8 @@ object SubjectRelight {
                     if (luma > 0.84f) highlights++
                     if (y < sample.height / 2) { top += luma; topCount++ }
                     else { bottom += luma; bottomCount++ }
+                    if (x < sample.width / 2) { left += luma; leftCount++ }
+                    else { right += luma; rightCount++ }
 
                     val maskWeight = if (mask != null) {
                         val mx = (x.toFloat() / (sample.width - 1).coerceAtLeast(1) * (mask.width - 1))
@@ -234,6 +241,7 @@ object SubjectRelight {
                 shadowRatio = shadows.toFloat() / count,
                 highlightRatio = highlights.toFloat() / count,
                 verticalLightBias = top / topCount.coerceAtLeast(1) - bottom / bottomCount.coerceAtLeast(1),
+                horizontalLightBias = left / leftCount.coerceAtLeast(1) - right / rightCount.coerceAtLeast(1),
                 subjectLuma = subjectMean,
                 backgroundLuma = backgroundMean,
                 subjectShadowRatio = subjectShadowRatio,
@@ -265,9 +273,16 @@ object SubjectRelight {
         // Do not over-light already bright subjects. Increase fill only when
         // the detected person is genuinely underexposed or backlit.
         val confidenceScale = if (subjectCoverage > 0.015f) 1f else 0.72f
-        val strength = ((0.22f + shadowNeed * 0.48f + subjectShadows * 0.38f +
-            backlight * 0.36f + contrastNeed * 0.10f - subjectHighlights * 0.34f)
-            .coerceIn(0.18f, 0.82f) * confidenceScale).coerceIn(0.16f, 0.78f)
+        // Estimate how much corrective light is justified, while strongly
+        // protecting already-bright subject regions from clipping.
+        val highlightRisk = (subjectHighlights * 1.55f +
+            (subjectLuma - 0.66f).coerceAtLeast(0f) * 0.85f).coerceIn(0f, 0.72f)
+        val unevenLighting = (contrastNeed * 0.18f + subjectShadows * 0.30f).coerceIn(0f, 0.42f)
+        val correctionNeed = (shadowNeed * 0.52f + backlight * 0.44f +
+            subjectShadows * 0.34f + unevenLighting - highlightRisk * 0.52f)
+            .coerceIn(0f, 0.72f)
+        val strength = ((0.16f + correctionNeed * 0.86f) * confidenceScale)
+            .coerceIn(0.14f, 0.76f)
         var centerX = 0.5f
         var centerY = 0.43f
         if (mask != null && mask.values.isNotEmpty()) {
@@ -283,13 +298,26 @@ object SubjectRelight {
                 centerY = (ySum / weightSum).coerceIn(0.08f, 0.90f)
             }
         }
-        val adaptiveSoftness = (0.70f + (1f - contrastNeed) * 0.18f).coerceIn(0.68f, 0.90f)
-        val adaptiveFalloff = (0.30f + contrastNeed * 0.22f + backlight * 0.12f).coerceIn(0.26f, 0.62f)
-        val adaptiveAmbient = (0.50f + subjectHighlights * 0.28f - backlight * 0.18f)
-            .coerceIn(0.34f, 0.76f)
+        // Follow the dominant ambient direction instead of always placing
+        // the virtual light at the subject centroid.
+        val horizontalBias = scene?.horizontalLightBias ?: 0f
+        val verticalBias = scene?.verticalLightBias ?: 0f
+        centerX = (centerX + horizontalBias.coerceIn(-0.24f, 0.24f) * 0.72f)
+            .coerceIn(0.05f, 0.95f)
+        centerY = (centerY - verticalBias.coerceIn(-0.24f, 0.24f) * 0.72f)
+            .coerceIn(0.07f, 0.93f)
+
+        val adaptiveSoftness = (0.76f + (1f - contrastNeed) * 0.14f -
+            subjectHighlights * 0.10f).coerceIn(0.64f, 0.92f)
+        val adaptiveFalloff = (0.26f + contrastNeed * 0.26f + backlight * 0.16f)
+            .coerceIn(0.24f, 0.66f)
+        val adaptiveAmbient = (0.42f + subjectHighlights * 0.24f -
+            backlight * 0.14f + subjectShadows * 0.12f).coerceIn(0.30f, 0.72f)
         val hasReliableSubject = mask != null && scene != null && subjectCoverage > 0.015f
-        val needsFill = shadowNeed > 0.06f || backlight > 0.08f || subjectShadows > 0.28f
-        val shouldApply = hasReliableSubject && needsFill && strength >= 0.22f
+        val needsFill = shadowNeed > 0.055f || backlight > 0.075f ||
+            subjectShadows > 0.24f || (contrastNeed > 0.58f && subjectLuma < 0.58f)
+        val shouldApply = hasReliableSubject && needsFill && correctionNeed > 0.075f &&
+            strength >= 0.20f && subjectHighlights < 0.58f
         return AutoSettings(
             strength, centerX, centerY, adaptiveSoftness, adaptiveFalloff, adaptiveAmbient,
             shouldApply
@@ -321,7 +349,7 @@ object SubjectRelight {
             if (cachedSource.get() === source) cachedMask to cachedScene else null to null
         }
         val mask = cached.first
-        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
+        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
         val maskWidth = mask?.width ?: 0
         val maskHeight = mask?.height ?: 0
         var subjectX = 0.5f
