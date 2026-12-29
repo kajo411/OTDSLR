@@ -1022,58 +1022,151 @@ private fun OtdslrEditor(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 12.dp))
 
         if (showLiquidIntro) {
+            // Native Compose interpretation of the Liquid Glass Sweep:
+            // gather the page, send a coloured refractive-looking wave across it,
+            // then release the real editor underneath. The original web effect uses
+            // WebGL2/View Transitions; this keeps the motion native and dependency-free.
+            val sweepProgress = ((introProgress.value - 0.16f) / 0.76f).coerceIn(0f, 1f)
+            val gather = (1f - (introProgress.value / 0.22f).coerceIn(0f, 1f))
             val introMotion = rememberInfiniteTransition(label = "intro-liquid-motion")
-            val lightSweep by introMotion.animateFloat(
-                initialValue = -0.65f,
-                targetValue = 1.65f,
+            val rimPulse by introMotion.animateFloat(
+                initialValue = 0.10f,
+                targetValue = 0.30f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1900, easing = LinearEasing),
-                    repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+                    animation = tween(durationMillis = 1450, easing = LinearEasing),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
                 ),
-                label = "intro-light-sweep"
+                label = "intro-rim-pulse"
             )
-            Box(
+            BoxWithConstraints(
                 Modifier.fillMaxSize()
                     .graphicsLayer {
                         alpha = 1f - introProgress.value
-                        scaleX = 1f + introProgress.value * 0.10f
-                        scaleY = 1f + introProgress.value * 0.10f
+                        scaleX = 1f - gather * 0.018f
+                        scaleY = 1f - gather * 0.012f
+                        rotationZ = -gather * 0.45f
                     }
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(Color(0xFF354354), Color(0xFF151C26), Ink),
-                            radius = 1250f
+                            colors = listOf(Color(0xFF273E59), Color(0xFF172536), Color(0xFF090D14)),
+                            center = Offset(maxWidth.value * 0.72f, maxHeight.value * 0.22f),
+                            radius = maxWidth.value * 1.55f
                         )
-                    ),
-                contentAlignment = Alignment.Center
+                    )
             ) {
+                // Ambient colour gives the clear glass something to bend, as the source recommends.
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF2F6BFF).copy(alpha = 0.18f),
+                                Color(0xFF18C8FF).copy(alpha = 0.10f),
+                                Color.Transparent
+                            ),
+                            center = Offset(maxWidth.value * (0.18f + sweepProgress * 0.68f), maxHeight.value * 0.48f),
+                            radius = maxWidth.value * 0.9f
+                        )
+                    )
+                )
+
+                // The page gathers towards the outgoing edge before the wave crosses.
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.linearGradient(
                             colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.075f),
-                                Color(0xFF9BC9F4).copy(alpha = 0.10f),
+                                Color(0xFF090D14).copy(alpha = 0.04f),
+                                Color(0xFF02050A).copy(alpha = 0.34f * gather),
                                 Color.Transparent
                             ),
-                            start = Offset(lightSweep * 950f, 0f),
-                            end = Offset(lightSweep * 950f + 520f, 1450f)
+                            start = Offset.Zero,
+                            end = Offset(maxWidth.value * 0.9f, maxHeight.value)
                         )
                     )
                 )
+
+                // Wide soft wake + narrow bright crest reproduce the Sweep's layered wave.
+                Box(
+                    Modifier
+                        .offset(x = maxWidth * (sweepProgress * 1.85f - 0.92f))
+                        .width(maxWidth * 0.86f)
+                        .fillMaxHeight()
+                        .graphicsLayer { rotationZ = -11f }
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color(0xFF1747B8).copy(alpha = 0.04f + rimPulse * 0.12f),
+                                    Color(0xFF2F6BFF).copy(alpha = 0.22f),
+                                    Color(0xFF18C8FF).copy(alpha = 0.28f),
+                                    Color(0xFF19E0C4).copy(alpha = 0.13f),
+                                    Color.Transparent
+                                )
+                            ),
+                            RoundedCornerShape(50.dp)
+                        )
+                )
+                Box(
+                    Modifier
+                        .offset(x = maxWidth * (sweepProgress * 1.85f - 0.92f) + maxWidth * 0.30f)
+                        .width(maxWidth * 0.12f)
+                        .fillMaxHeight()
+                        .graphicsLayer { rotationZ = -11f }
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.10f),
+                                    Color(0xFFBCEEFF).copy(alpha = 0.44f + rimPulse * 0.18f),
+                                    Color.White.copy(alpha = 0.20f),
+                                    Color.Transparent
+                                )
+                            ),
+                            RoundedCornerShape(50.dp)
+                        )
+                )
+
+                // Small moving glints travel just ahead of the wave front.
+                for (i in 0..9) {
+                    Box(
+                        Modifier
+                            .offset(
+                                x = maxWidth * (sweepProgress * 1.78f - 0.78f) + (i * 13).dp,
+                                y = maxHeight * (0.08f + (i % 5) * 0.19f)
+                            )
+                            .size((2 + (i % 3)).dp)
+                            .background(Color.White.copy(alpha = (0.18f + rimPulse * 0.42f) * (1f - gather)), CircleShape)
+                    )
+                }
+
                 GlassPanel(
                     modifier = Modifier
+                        .align(Alignment.Center)
                         .padding(horizontal = 42.dp)
                         .fillMaxWidth()
                         .height(154.dp)
                         .graphicsLayer {
                             val reveal = introProgress.value
-                            scaleX = 0.78f + reveal * 0.22f
-                            scaleY = 0.82f + reveal * 0.18f
-                            alpha = (1f - reveal * 0.18f).coerceIn(0f, 1f)
+                            scaleX = 0.88f + reveal * 0.12f
+                            scaleY = 0.92f + reveal * 0.08f
+                            alpha = (1f - reveal * 0.34f).coerceIn(0f, 1f)
+                            translationY = -gather * 9f
                         },
                     shape = RoundedCornerShape(34.dp)
                 ) {
+                    // Side-lit highlight moves over the glass rather than staying at the top.
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.02f),
+                                    Color(0xFFBCEEFF).copy(alpha = 0.10f + rimPulse * 0.12f),
+                                    Color.White.copy(alpha = 0.025f)
+                                ),
+                                start = Offset(maxWidth.value * sweepProgress, 0f),
+                                end = Offset(maxWidth.value * sweepProgress + 360f, maxHeight.value)
+                            )
+                        )
+                    )
                     Column(
                         Modifier.fillMaxSize().padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1096,8 +1189,6 @@ private fun OtdslrEditor(
                 }
             }
         }
-        }
-
         if (showPreview && original != null) {
             Dialog(onDismissRequest = {
                 showPreview = false
