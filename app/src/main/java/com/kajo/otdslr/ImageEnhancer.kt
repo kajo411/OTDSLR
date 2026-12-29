@@ -254,10 +254,20 @@ object ImageEnhancer {
                 val highPass = lum - blur
                 val edge = max(abs(lum - luma(current[x - 1])), abs(lum - luma(current[x + 1]))) +
                     max(abs(lum - luma(previous[x])), abs(lum - luma(next[x])))
-                val mask = ((edge - threshold) / 28f).coerceIn(0f, 1f)
+                // Aragon-inspired portrait principle: preserve recognizable
+                // facial appearance instead of applying aggressive beauty sharpening.
+                // A conservative skin-color heuristic lowers sharpening on skin while
+                // retaining clarity on hair, clothing and stronger non-skin edges.
+                // This is local pixel processing, not Aragon's identity model.
+                val skinPixel = portrait && isLikelySkin(
+                    Color.red(center), Color.green(center), Color.blue(center)
+                )
+                val pixelStrength = if (skinPixel) strength * 0.30f else strength
+                val pixelThreshold = if (skinPixel) threshold + 3f else threshold
+                val mask = ((edge - pixelThreshold) / 28f).coerceIn(0f, 1f)
                 val signedDetail = if (highPass >= 0f) (abs(highPass) - 1.5f).coerceAtLeast(0f)
                     else -(abs(highPass) - 1.5f).coerceAtLeast(0f)
-                val delta = (signedDetail * strength * mask).coerceIn(-9f, 9f)
+                val delta = (signedDetail * pixelStrength * mask).coerceIn(-9f, 9f)
                 outRow[x] = if (abs(delta) > 0.15f) Color.argb(Color.alpha(center),
                     (Color.red(center) + delta).roundToInt().coerceIn(0, 255),
                     (Color.green(center) + delta).roundToInt().coerceIn(0, 255),
