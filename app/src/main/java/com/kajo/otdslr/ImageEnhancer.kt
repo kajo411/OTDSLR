@@ -39,10 +39,9 @@ object ImageEnhancer {
         val night = profile == "LEICA_NIGHT"
         val landscape = profile == "LEICA_LANDSCAPE"
         val monochrom = profile == "LEICA_MONOCHROM"
-        val sceneChroma = stats.averageChroma.coerceIn(0.02f, 0.65f)
-
         onProgress(0.22f, "Measuring exposure and white balance")
         val stats = analyze(source)
+        val sceneChroma = stats.averageChroma.coerceIn(0.02f, 0.65f)
         onProgress(0.34f, "Correcting exposure and color temperature")
         val exposureLimit = if (night) 1.36f else 1.28f
         val exposureGain = 2.0.pow(stats.exposure.toDouble()).toFloat()
@@ -50,43 +49,43 @@ object ImageEnhancer {
 
         // One profile per image: avoid stacking unrelated camera looks.
         val contrast = when {
-            portrait -> 1.025f
-            night -> 1.025f
-            landscape -> 1.065f
-            monochrom -> 1.075f
-            else -> 1.04f
+            portrait -> 1.008f
+            night -> 1.012f
+            landscape -> 1.018f
+            monochrom -> 1.025f
+            else -> 1.012f
         }
         // Adaptive preset strength: restrained when the source is already vivid,
         // with a little color recovery for genuinely muted scenes.
         val saturationBase = when {
             monochrom -> 0f
-            portrait -> 0.955f
-            landscape -> 1.035f
-            night -> 0.94f
-            else -> 0.985f
+            portrait -> 0.985f
+            landscape -> 1.012f
+            night -> 0.985f
+            else -> 0.995f
         }
         val saturation = if (monochrom) 0f else
             (saturationBase + (0.22f - sceneChroma) * 0.12f).coerceIn(0.88f, 1.075f)
         val shadowLift = when {
-            portrait -> 0.020f
-            night -> 0.030f
-            landscape -> 0.010f
-            monochrom -> 0.014f
-            else -> 0.014f
+            portrait -> 0.008f
+            night -> 0.012f
+            landscape -> 0.006f
+            monochrom -> 0.008f
+            else -> 0.007f
         }
         val highlightRollOff = when {
-            portrait -> 0.075f
-            night -> 0.145f
-            landscape -> 0.095f
-            monochrom -> 0.085f
-            else -> 0.105f
+            portrait -> 0.045f
+            night -> 0.075f
+            landscape -> 0.055f
+            monochrom -> 0.050f
+            else -> 0.050f
         }
         val warmth = when {
-            portrait -> 0.0014f
-            night -> 0.0005f
-            landscape -> 0.0003f
+            portrait -> 0.00045f
+            night -> 0.0002f
+            landscape -> 0.00015f
             monochrom -> 0f
-            else -> 0.0008f
+            else -> 0.00025f
         }
 
         val redLut = buildToneLut(stats.redGain * exposureGain, contrast, shadowLift, highlightRollOff)
@@ -98,10 +97,10 @@ object ImageEnhancer {
         // around lamps. It is used only to reduce excess light, never to sharpen.
         val localLuma = buildLocalLumaMap(source)
         val flareStrength = when {
-            night -> 0.25f
-            landscape -> 0.18f
-            portrait -> 0.16f
-            else -> 0.19f
+            night -> 0.14f
+            landscape -> 0.10f
+            portrait -> 0.08f
+            else -> 0.10f
         }
         onProgress(0.49f, "Building highlight recovery and tone curve")
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
@@ -135,12 +134,12 @@ object ImageEnhancer {
                 val shadowWeight = ((0.62f - gradeLuma) / 0.62f).coerceIn(0f, 1f)
                 val highlightWeight = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
                 val warmHighlight = when {
-                    portrait -> 1.15f
-                    night -> 0.25f
-                    landscape -> 0.45f
-                    else -> 0.55f
+                    portrait -> 0.38f
+                    night -> 0.12f
+                    landscape -> 0.18f
+                    else -> 0.20f
                 } * highlightWeight
-                val coolShadow = if (night) 0.85f else if (landscape) 0.25f else 0.10f
+                val coolShadow = if (night) 0.22f else if (landscape) 0.08f else 0.025f
                 r = (r + warmth * 255f + warmHighlight - coolShadow * shadowWeight * 0.25f)
                     .roundToInt().coerceIn(0, 255)
                 g = (g + warmHighlight * 0.10f).roundToInt().coerceIn(0, 255)
@@ -154,7 +153,7 @@ object ImageEnhancer {
                 if (brightLuma > 172) {
                     val t = ((brightLuma - 172f) / 83f).coerceIn(0f, 1f)
                     val shoulder = t * t * (3f - 2f * t)
-                    val reduction = shoulder * if (night) 39f else 34f
+                    val reduction = shoulder * if (night) 25f else 20f
                     val compressed = (brightLuma - reduction).coerceAtLeast(1f)
                     val scale = (compressed / brightLuma.coerceAtLeast(1)).coerceIn(0.76f, 1f)
                     r = (r * scale).roundToInt().coerceIn(0, 255)
@@ -171,11 +170,14 @@ object ImageEnhancer {
                 val localAverage = localLuma.values[mapY * localLuma.width + mapX]
                 val sourceLuma = (54 * Color.red(pixel) + 183 * Color.green(pixel) +
                     19 * Color.blue(pixel)) / (256f * 255f)
-                val localExcess = (sourceLuma - localAverage - 0.055f).coerceIn(0f, 0.38f)
-                val highlightGate = ((sourceLuma - 0.48f) / 0.42f).coerceIn(0f, 1f)
-                val veilAmount = (localExcess / 0.30f) * highlightGate * flareStrength
-                if (veilAmount > 0.002f && brightLuma > 1) {
-                    val scale = (1f - veilAmount).coerceIn(0.78f, 1f)
+                val localExcess = (sourceLuma - localAverage - 0.075f).coerceIn(0f, 0.30f)
+                val highlightGate = ((sourceLuma - 0.54f) / 0.40f).coerceIn(0f, 1f)
+                // Preserve actual light emitters and fine edges; only gently
+                // attenuate broad, low-frequency veiling around bright regions.
+                val emitterProtection = (1f - ((sourceLuma - 0.94f) / 0.06f).coerceIn(0f, 1f))
+                val veilAmount = (localExcess / 0.30f) * highlightGate * flareStrength * emitterProtection
+                if (veilAmount > 0.003f && brightLuma > 1) {
+                    val scale = (1f - veilAmount).coerceIn(0.88f, 1f)
                     r = (r * scale).roundToInt().coerceIn(0, 255)
                     g = (g * scale).roundToInt().coerceIn(0, 255)
                     b = (b * scale).roundToInt().coerceIn(0, 255)
@@ -190,7 +192,7 @@ object ImageEnhancer {
                     val sourceLuma = (54 * sourceR + 183 * sourceG + 19 * sourceB + 128) shr 8
                     val outputLuma = (54 * r + 183 * g + 19 * b + 128) shr 8
                     if (outputLuma > sourceLuma + 12) {
-                        val blend = 0.32f
+                        val blend = 0.42f
                         r = (r * (1f - blend) + sourceR * blend).roundToInt().coerceIn(0, 255)
                         g = (g * (1f - blend) + sourceG * blend).roundToInt().coerceIn(0, 255)
                         b = (b * (1f - blend) + sourceB * blend).roundToInt().coerceIn(0, 255)
@@ -279,7 +281,7 @@ object ImageEnhancer {
             value -= highlightRollOff * highlight * highlight * 0.30f
         }
         val midtoneShape = (value - 0.5f) * (1f - abs(2f * value - 1f))
-        value = (value + midtoneShape * 0.035f).coerceIn(0f, 1f)
+        value = (value + midtoneShape * 0.012f).coerceIn(0f, 1f)
         (value * 255f).roundToInt().coerceIn(0, 255)
     }
 
