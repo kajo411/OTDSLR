@@ -431,6 +431,44 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        @JavascriptInterface fun autoRelight() {
+            val source = originalBitmap
+            if (source == null || source.isRecycled) {
+                dispatch("onError", JSONObject().put("message", "Choose a photo before using Auto Relight.").toString())
+                return
+            }
+            scope.launch {
+                dispatch("onBusy", JSONObject().put("busy", true).toString())
+                try {
+                    logDebug("RELIGHT_AUTO", "Starting one-tap scene-aware fill-light render")
+                    val result = withContext(Dispatchers.Default) {
+                        SubjectRelight.prepare(source, forceReanalyze = true)
+                        val settings = SubjectRelight.autoSettings(source)
+                        val bitmap = SubjectRelight.apply(source, source, settings.strength, null,
+                            settings.lightX, settings.lightY, settings.softness, settings.falloff,
+                            settings.ambientBalance) ?: throw IllegalStateException("AI Relight could not render this photo.")
+                        Pair(bitmap, settings.strength)
+                    }
+                    if (source !== originalBitmap || source.isRecycled) {
+                        result.first.recycle()
+                        throw IllegalStateException("The selected photo changed. Please try again.")
+                    }
+                    editedBitmap?.takeIf { it !== source && !it.isRecycled }?.recycle()
+                    editedBitmap = result.first
+                    val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.first, 2048, 92) }
+                    dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview)
+                        .put("look", "AI Auto Relight").put("strength", result.second)
+                        .put("width", result.first.width).put("height", result.first.height).toString())
+                    logDebug("RELIGHT_AUTO", "AI fill-light completed; strength=" + result.second)
+                } catch (error: Exception) {
+                    logDebug("RELIGHT_AUTO_ERROR", error.javaClass.simpleName + ": " + error.message)
+                    dispatch("onError", JSONObject().put("message", error.message ?: "AI Relight failed.").toString())
+                } finally {
+                    dispatch("onBusy", JSONObject().put("busy", false).toString())
+                }
+            }
+        }
+
         @JavascriptInterface fun relightPhoto(strength: Float, previewOnly: Boolean, lightX: Float, lightY: Float, softness: Float, falloff: Float, ambient: Float) {
             synchronized(relightRequestLock) {
                 // Coalesce slider and light-position changes into one latest frame.
