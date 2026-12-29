@@ -152,9 +152,9 @@ private fun OtdslrEditor(
     val scope = rememberCoroutineScope()
 
     suspend fun processPhoto(bitmap: Bitmap) {
+        status = "Applying Leica look…"
         val decision = PhotoSceneAnalyzer.analyze(bitmap)
         analysis = decision
-        status = "Finishing…"
         val result = withContext(Dispatchers.Default) {
             LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt)
         }
@@ -301,6 +301,24 @@ private fun OtdslrEditor(
             }
 
             Spacer(Modifier.height(18.dp))
+            if (enhanced != null) {
+                Text(
+                    "LEICA LOOK APPLIED",
+                    color = Gold,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    (analysis?.scene ?: "Photo") + "  ·  Auto exposure  ·  Tone  ·  Color",
+                    color = Muted,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             if (!isProcessing && status != "Done" && original != null) {
                 Text(status, color = Muted, style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center, maxLines = 1)
