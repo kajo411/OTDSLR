@@ -43,18 +43,83 @@ object SubjectRelight {
      * One low-resolution scene pass per imported source. Slider renders reuse
      * this profile and the cached segmentation mask; no model work occurs while dragging.
      */
-    suspend fun prepare(source: Bitmap) {
+    suspend fun prepare(source: Bitmap, forceReanalyze: Boolean = false) {
         val cached = synchronized(cacheLock) {
-            cachedSource.get() === source && cachedScene != null
+            cachedSource.get() === source && cachedScene != null && cachedMask != null
         }
-        if (!cached) {
+        if (!cached || forceReanalyze) {
+            // Build the replacement off-cache. A failed re-analysis never destroys
+            // the last usable mask/profile shown to the editor.
             val detected = detectPerson(source)
             val scene = analyzeScene(source, detected)
+            currentCoroutineContext().ensureActive()
             synchronized(cacheLock) {
-                cachedSource = WeakReference(source)
-                cachedMask = detected
-                cachedScene = scene
+                if (!source.isRecycled) {
+                    cachedSource = WeakReference(source)
+                    cachedMask = detected
+                    cachedScene = scene
+                }
             }
+        }
+    }
+
+    /**
+     * Creates a transparent, feathered guidance overlay from the actual ML Kit
+     * subject-confidence mask. Warm colors mark underexposed subject pixels;
+     * teal marks subject pixels that already have adequate light. Background
+     * pixels remain clear so the overlay does not suggest lighting the whole frame.
+     */
+    fun createGuidanceOverlay(source: Bitmap, maxSide: Int = 1024): Bitmap? {
+        val mask = synchronized(cacheLock) {
+            if (cachedSource.get() === source) cachedMask else null
+        } ?: return null
+        if (source.isRecycled || mask.values.isEmpty()) return null
+
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))
+        val width = (source.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (source.height * scale).roundToInt().coerceAtLeast(1)
+        val sample = if (width != source.width || height != source.height)
+            Bitmap.createScaledBitmap(source, width, height, true) else source
+        try {
+            val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val row = IntArray(width)
+            val out = IntArray(width)
+            for (y in 0 until height) {
+                sample.getPixels(row, 0, width, 0, y, width, 1)
+                val my = y.toFloat() / (height - 1).coerceAtLeast(1) * (mask.height - 1)
+                val y0 = floor(my).toInt().coerceIn(0, mask.height - 1)
+                val y1 = (y0 + 1).coerceAtMost(mask.height - 1)
+                val fy = (my - y0).coerceIn(0f, 1f)
+                for (x in 0 until width) {
+                    val mx = x.toFloat() / (width - 1).coerceAtLeast(1) * (mask.width - 1)
+                    val x0 = floor(mx).toInt().coerceIn(0, mask.width - 1)
+                    val x1 = (x0 + 1).coerceAtMost(mask.width - 1)
+                    val fx = (mx - x0).coerceIn(0f, 1f)
+                    val top = mask.values[y0 * mask.width + x0] * (1f - fx) +
+                        mask.values[y0 * mask.width + x1] * fx
+                    val bottom = mask.values[y1 * mask.width + x0] * (1f - fx) +
+                        mask.values[y1 * mask.width + x1] * fx
+                    val confidence = top * (1f - fy) + bottom * fy
+                    if (confidence < 0.12f) {
+                        out[x] = Color.TRANSPARENT
+                    } else {
+                        val pixel = row[x]
+                        val luma = (0.2126f * Color.red(pixel) + 0.7152f * Color.green(pixel) +
+                            0.0722f * Color.blue(pixel)) / 255f
+                        val need = ((0.52f - luma) / 0.42f).coerceIn(0f, 1f)
+                        val edge = smoothStep(0.12f, 0.88f, confidence)
+                        val alpha = (edge * (52f + need * 112f)).roundToInt().coerceIn(0, 164)
+                        val red = if (need > 0.42f) 255 else 40
+                        val green = if (need > 0.42f) (104f - need * 42f).roundToInt() else 220
+                        val blue = if (need > 0.42f) 48 else 190
+                        out[x] = Color.argb(alpha, red, green, blue)
+                    }
+                }
+                overlay.setPixels(out, 0, width, 0, y, width, 1)
+            }
+            return overlay
+        } finally {
+            if (sample !== source && !sample.isRecycled) sample.recycle()
         }
     }
 
