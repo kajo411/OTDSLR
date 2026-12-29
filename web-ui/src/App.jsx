@@ -114,35 +114,23 @@ function log(level, message) {
   if (level.indexOf("ERROR") >= 0) console.error("[OTDSLR]", safe);
 }
 
-function ColorCurveEditor({ curves, onChange, onCommit, disabled }) {
-  const [channel, setChannel] = useState("rgb");
-  const names = { rgb: "RGB", r: "RED", g: "GREEN", b: "BLUE" };
-  const values = curves[channel] || [0, 25, 50, 75, 100];
-  const xs = [0, 25, 50, 75, 100];
-  const pointY = value => 180 - value * 1.8;
-  const path = xs.map((x, i) => (i ? "L" : "M") + (24 + x * 2.72) + " " + (12 + pointY(values[i]))).join(" ");
-  function movePoint(event, index) {
-    if (disabled) return;
-    const rect = event.currentTarget.ownerSVGElement.getBoundingClientRect();
-    const graphY = (event.clientY - rect.top) / rect.height * 220;
-    const y = Math.max(0, Math.min(100, Math.round((192 - graphY) / 1.8)));
-    onChange({ ...curves, [channel]: values.map((v, i) => i === index ? y : v) });
-  }
-  return <section className="color-curve-card" aria-label="Manual RGB color curves">
-    <div className="curve-heading"><div><p className="eyebrow">MANUAL COLOR CONTROL</p><h2>RGB Curves</h2></div><span>LIVE PREVIEW</span></div>
-    <p className="curve-copy">Drag each point to shape shadows, midtones and highlights. Changes preview as you move.</p>
-    <div className="curve-channel-row" role="group" aria-label="Curve channel">
-      {Object.keys(names).map(key => <AppButton key={key} className={"curve-channel " + (channel === key ? "active" : "")} aria-pressed={channel === key} disabled={disabled} onClick={() => setChannel(key)}>{names[key]}</AppButton>)}
+function IntelligenceColorPanel({ selected, onSelect, disabled }) {
+  const choices = [
+    ["Natural", "Faithful color · balanced tones"],
+    ["Vivid", "Bold color · stronger contrast"],
+    ["Vibrant", "Adaptive color · selective boost"],
+    ["Monochrome", "Black & white · tonal depth"]
+  ];
+  return <section className="intelligence-color-card" aria-label="Intelligence Color">
+    <div className="intelligence-color-heading"><div><p className="eyebrow">SMART COLOR FINISH</p><h2>Intelligence Color</h2></div><span>4 COLOR MODES</span></div>
+    <p className="intelligence-color-copy">Choose a color finish for your applied camera look. Each mode starts from the same original preset result.</p>
+    <div className="intelligence-color-options" role="group" aria-label="Intelligence Color modes">
+      {choices.map(([name, subtitle]) => <AppButton key={name} className={"intelligence-color-option intelligence-" + name.toLowerCase() + (selected === name ? " selected" : "")} aria-pressed={selected === name} disabled={disabled} onClick={() => onSelect(name)}>
+        <span className="intelligence-color-swatch" aria-hidden="true"><i/><i/><i/><i/></span>
+        <span className="intelligence-color-label"><b>{name}</b><small>{subtitle}</small></span>
+        <span className="intelligence-color-check">{selected === name ? <Icon name="check"/> : "＋"}</span>
+      </AppButton>)}
     </div>
-    <svg className={"curve-graph curve-" + channel} viewBox="0 0 320 220" role="img" aria-label={names[channel] + " tone curve"} onPointerUp={onCommit} onPointerCancel={onCommit}>
-      {[0,1,2,3,4].map(i => <g key={i}><line x1="24" y1={12+i*45} x2="296" y2={12+i*45}/><line x1={24+i*68} y1="12" x2={24+i*68} y2="192"/></g>)}
-      <path className="curve-identity" d="M24 192 L296 12"/><path className="curve-line" d={path}/>
-      {xs.map((x,i)=><circle key={i} cx={24+x*2.72} cy={12+pointY(values[i])} r="7" className="curve-point"
-        onPointerDown={event=>{event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);movePoint(event,i);}}
-        onPointerMove={event=>{if(event.buttons===1)movePoint(event,i);}}
-        onPointerUp={event=>{event.stopPropagation();onCommit();}}/>)}
-    </svg>
-    <div className="curve-footer"><span>{names[channel]} CHANNEL</span><AppButton className="curve-reset" disabled={disabled} onClick={()=>{const next={...curves,[channel]:[0,25,50,75,100]};onChange(next);onCommit(next);}}>Reset {names[channel]}</AppButton></div>
   </section>;
 }
 
@@ -221,11 +209,7 @@ function App() {
   const [softness, setSoftness] = useState(58);
   const [falloff, setFalloff] = useState(54);
   const [ambient, setAmbient] = useState(35);
-  const identityCurve = { rgb:[0,25,50,75,100], r:[0,25,50,75,100], g:[0,25,50,75,100], b:[0,25,50,75,100] };
-  const [colorCurves, setColorCurves] = useState(identityCurve);
-  const [curvePreview, setCurvePreview] = useState("");
-  const curveFrame = useRef(null);
-  const curvePending = useRef("");
+  const [intelligenceColor, setIntelligenceColor] = useState("");
   const timer = useRef(null);
   const touch = useRef(null);
   const pageSwipe = useRef(null);
@@ -315,7 +299,7 @@ function App() {
       onBusy: data => { const active = !!(data && data.busy); setBusy(active); if (active) { setProgress(value => Math.max(value, 0.02)); setProgressText(value => value === "Complete" ? "Preparing photo" : value); } },
       onPhotoSelected: data => {
         if (!data || !data.dataUrl) return;
-        if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current); relightFrame.current = null; relightValue.current = 0; setOriginal(data.dataUrl); setEditResult(""); setColorCurves(identityCurve); setCurvePreview(""); setAppliedLook(""); setExportInfo(null); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
+        if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current); relightFrame.current = null; relightValue.current = 0; setOriginal(data.dataUrl); setEditResult(""); setIntelligenceColor(""); setAppliedLook(""); setExportInfo(null); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false);
         setRelightAnalyzed(false); setRelightAnalyzing(false); setRelightMask(""); setRelightMaskApplied(false);
         setProgress(0); setZoom(1); notify("Photo loaded");
         log("PHOTO", "Preview received " + data.width + "x" + data.height);
@@ -328,12 +312,11 @@ function App() {
         if (data && data.dataUrl) { setEditResult(data.dataUrl); setAppliedLook(data.look || ""); setInspectedLook(data.look || "Auto"); setLook(data.look || "Auto"); setExportInfo(null); setResultMode("Edit"); }
 
         setShowOriginal(false); setProgress(1); setProgressText("Complete");
-        setColorCurves(identityCurve); setCurvePreview("");
+        setIntelligenceColor("");
         setSaved(false); if (!data || data.look !== "Dynamic Relight") notify("Your camera look is ready");
         log("PROCESS", "Edited preview received: " + (data && data.look || "unknown"));
       },
-      onCurvePreview: data => { if (data && data.dataUrl) setCurvePreview(data.dataUrl); },
-      onCurveApplied: data => { if (data && data.dataUrl) { setEditResult(data.dataUrl); setCurvePreview(""); setShowOriginal(false); setSaved(false); setExportInfo(null); } },
+      onIntelligenceColorApplied: data => { if (data && data.dataUrl) { setEditResult(data.dataUrl); setIntelligenceColor(data.mode || ""); setShowOriginal(false); setSaved(false); setExportInfo(null); } },
       onExportInfo: data => { if (data) setExportInfo(data); },
       onRelightApplied: data => { if (data && data.dataUrl) { setRelightResult(data.dataUrl); setExportInfo(null); setResultMode("Relight"); setShowOriginal(false); setRelightAnalyzed(true); setRelightAnalyzing(false); setRelight(Number(data.strength || 0) * 100); setRelightMask(""); setRelightMaskApplied(true); setSaved(false); notify(data.changed === false ? "The lighting is already balanced" : "Relight applied"); } log("RELIGHT", "Independent relight result received"); },
       onProgress: data => { setProgress(Math.max(0, Math.min(1, Number(data && data.progress) || 0))); setProgressText(data && data.detail || "Processing"); },
@@ -402,18 +385,13 @@ function App() {
     log("PROCESS", "Look detail Apply pressed; look=" + value);
     setApplyingLook(true); if (!native("applyPhoto", value)) setApplyingLook(false);
   }
-  function queueCurvePreview(next) {
-    curvePending.current = JSON.stringify(next);
-    if (curveFrame.current !== null) return;
-    curveFrame.current = requestAnimationFrame(() => {
-      curveFrame.current = null;
-      if (hasPhoto && !busy && editResult) native("previewColorCurve", curvePending.current);
-    });
-  }
-  function changeColorCurves(next) { setColorCurves(next); queueCurvePreview(next); }
-  function commitColorCurves(next = colorCurves) {
-    if (curveFrame.current !== null) { cancelAnimationFrame(curveFrame.current); curveFrame.current = null; }
-    if (hasPhoto && editResult && !busy) native("applyColorCurve", JSON.stringify(next));
+  function applyIntelligenceColor(mode) {
+    if (!hasPhoto || !editResult || busy) return;
+    setIntelligenceColor(mode);
+    setShowOriginal(false);
+    setSaved(false);
+    log("INTELLIGENCE_COLOR", "Apply requested; mode=" + mode);
+    if (!native("applyIntelligenceColor", mode)) setIntelligenceColor("");
   }
   function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed for " + resultMode); native("savePhoto", resultMode === "Relight" ? "relight" : "edit"); } }
   function queueRelightPreview(value = relightValue.current, previewOnly = true) {
@@ -472,7 +450,7 @@ function App() {
     setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
     setDebugOpen(true);
   }
-  function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setColorCurves(identityCurve); setCurvePreview(""); setEditResult(""); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
+  function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setIntelligenceColor(""); setEditResult(""); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
   function selectLook(value) { cancelRelightPreview(); setLook(value); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0;  setEditResult(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
@@ -499,7 +477,7 @@ function App() {
       {tab === "Edit" && <section className="edit-view">
         <div className="intro-row"><div><p className="eyebrow">ONE-TAP PHOTO STUDIO</p><h1>Give every photo<br/><em>a camera's touch.</em></h1></div><div className="version-mark">01 <span>/ 04</span></div></div>
         <div className={"preview-frame edit-preview relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")} onTouchStart={touchStart} onTouchMove={touchMove}>
-          {(tab === "Edit" && curvePreview && !showOriginal ? curvePreview : currentImage) ? <img className="preview-image" src={(tab === "Edit" && curvePreview && !showOriginal ? curvePreview : currentImage)} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
+          {(currentImage) ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
             <AppButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></AppButton>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{editResult && !showOriginal ? "EDITED PREVIEW" : "ORIGINAL PHOTO"}</span><AppButton className="preview-action" onClick={() => setZoom(1)}>RESET</AppButton></div>}
           {hasPhoto && editResult && <div className="preview-compare" role="group" aria-label="Compare original and edited photo"><AppButton className={"compare-segment " + (showOriginal ? "active" : "")} aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>BEFORE</AppButton><AppButton className={"compare-segment " + (!showOriginal ? "active" : "")} aria-pressed={!showOriginal} onClick={() => setShowOriginal(false)}>AFTER</AppButton></div>}
@@ -509,7 +487,7 @@ function App() {
           <div className="applied-look-copy"><p className="eyebrow">CURRENT LOOK</p><strong>{editResult ? displayLookName(appliedLook) : "No look applied"}</strong><small>{editResult ? "This is the preset currently applied to your photo." : "Auto One Tap chooses a balanced look. For manual presets, open Looks."}</small></div>
           <AppButton className="secondary-action browse-looks-button" onClick={() => navigateTo("Looks")}>Browse Looks</AppButton>
         </div>
-        <ColorCurveEditor curves={colorCurves} onChange={changeColorCurves} onCommit={commitColorCurves} disabled={!hasPhoto || !editResult || busy}/>
+        {editResult && appliedLook && <IntelligenceColorPanel selected={intelligenceColor} onSelect={applyIntelligenceColor} disabled={!hasPhoto || busy}/>}
         {busy && <div className="progress-block"><div className="progress-track"><i style={{width: Math.max(2, progress * 100) + "%"}}/></div><div><span>{progressText}</span><b>{Math.round(progress * 100)}%</b></div></div>}
         <div className="primary-actions"><AppButton className="secondary-action" onClick={choosePhoto} disabled={busy}><Icon name="photo"/>{hasPhoto ? "Change photo" : "Choose photo"}</AppButton><AppButton className="main-action" onClick={() => applyLook("Auto")} disabled={!hasPhoto || busy || !!editResult}><Icon name="sparkle"/>{busy ? "Processing…" : editResult ? "Look applied" : "Auto One Tap"}</AppButton></div>
         {editResult && <button className="reset-link" onClick={resetPhoto}>Start again with original photo</button>}
