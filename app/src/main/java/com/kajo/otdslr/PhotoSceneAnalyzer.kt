@@ -32,7 +32,7 @@ object PhotoSceneAnalyzer {
         val tonalSpread: Float
     )
 
-    suspend fun analyze(bitmap: Bitmap): SceneDecision {
+    suspend fun analyze(bitmap: Bitmap, preferredFamily: String? = null): SceneDecision {
         val signals = analyzeSignals(bitmap)
         val labels = signals.labels
         val lowLight = signals.averageLuminance < 0.23f ||
@@ -41,30 +41,66 @@ object PhotoSceneAnalyzer {
         val landscape = labels.any { it in LANDSCAPE_LABELS }
         val highContrast = signals.tonalSpread > 0.58f ||
             (signals.shadowRatio > 0.30f && signals.highlightRatio > 0.20f)
+        val nearMonochrome = signals.averageChroma < 0.085f
 
-        // Subject type has priority; exposure distribution then selects the
-        // safest rendition within that family.
-        val look = when {
-            portrait && (signals.highlightRatio > 0.16f || signals.averageLuminance > 0.69f) ->
-                "NIKON_Z9_RICH_TONE_PORTRAIT"
-            portrait && lowLight -> "LEICA_PORTRAIT"
-            portrait -> "NIKON_Z9_PORTRAIT"
-            lowLight -> "LEICA_NIGHT"
-            landscape && signals.averageChroma > 0.28f && !highContrast ->
-                "NIKON_Z9_LANDSCAPE"
-            landscape -> "HASSELBLAD_LANDSCAPE"
-            signals.averageChroma > 0.32f && !highContrast -> "NIKON_Z9_STANDARD"
-            signals.averageChroma in 0.13f..0.32f -> "HASSELBLAD_NATURAL_COLOR"
-            else -> "LEICA_CAMERA_NATURAL"
+        // AI can search the full profile library, or stay within a family chosen
+        // by the user. Individual sub-profiles are never exposed as a submenu.
+        val family = preferredFamily?.uppercase()
+        val look = when (family) {
+            "HASSELBLAD" -> when {
+                nearMonochrome -> "HASSELBLAD_BW"
+                portrait -> "HASSELBLAD_PORTRAIT"
+                landscape -> "HASSELBLAD_LANDSCAPE"
+                else -> "HASSELBLAD_NATURAL_COLOR"
+            }
+            "NIKON_Z9" -> when {
+                nearMonochrome -> "NIKON_Z9_MONOCHROME"
+                portrait && signals.highlightRatio > 0.16f -> "NIKON_Z9_RICH_TONE_PORTRAIT"
+                portrait -> "NIKON_Z9_PORTRAIT"
+                landscape -> "NIKON_Z9_LANDSCAPE"
+                highContrast && signals.tonalSpread > 0.64f -> "NIKON_Z9_FLAT"
+                signals.averageChroma > 0.36f -> "NIKON_Z9_VIVID"
+                signals.averageChroma < 0.15f -> "NIKON_Z9_NEUTRAL"
+                else -> "NIKON_Z9_STANDARD"
+            }
+            "LEICA" -> when {
+                nearMonochrome && highContrast -> "LEICA_CAMERA_MONOCHROME_HC"
+                nearMonochrome -> "LEICA_CAMERA_MONOCHROME"
+                portrait && lowLight -> "LEICA_PORTRAIT"
+                lowLight -> "LEICA_NIGHT"
+                landscape -> "LEICA_LANDSCAPE"
+                signals.averageChroma > 0.36f -> "LEICA_CAMERA_VIVID"
+                signals.averageChroma < 0.20f -> "LEICA_CAMERA_NATURAL"
+                else -> "LEICA_CAMERA_STANDARD"
+            }
+            else -> when {
+                portrait && signals.highlightRatio > 0.16f ->
+                    "NIKON_Z9_RICH_TONE_PORTRAIT"
+                portrait && signals.averageChroma < 0.18f ->
+                    "HASSELBLAD_PORTRAIT"
+                portrait -> "NIKON_Z9_PORTRAIT"
+                lowLight -> "LEICA_NIGHT"
+                landscape && signals.averageChroma > 0.30f && !highContrast ->
+                    "NIKON_Z9_LANDSCAPE"
+                landscape -> "HASSELBLAD_LANDSCAPE"
+                nearMonochrome && highContrast -> "LEICA_CAMERA_MONOCHROME_HC"
+                nearMonochrome -> "HASSELBLAD_BW"
+                highContrast && signals.tonalSpread > 0.64f -> "NIKON_Z9_FLAT"
+                signals.averageChroma > 0.40f -> "LEICA_CAMERA_VIVID"
+                signals.averageChroma > 0.32f -> "NIKON_Z9_STANDARD"
+                signals.averageChroma < 0.13f -> "NIKON_Z9_NEUTRAL"
+                signals.averageChroma < 0.20f -> "LEICA_CAMERA_NATURAL"
+                else -> "HASSELBLAD_NATURAL_COLOR"
+            }
         }
 
         val profileDescription = when (look) {
             "NIKON_Z9_RICH_TONE_PORTRAIT" ->
                 "Nikon Z9-inspired Rich Tone Portrait selected; bright skin highlights receive extra protection."
+            "NIKON_Z9_PORTRAIT", "HASSELBLAD_PORTRAIT" ->
+                "A portrait profile selected for detected people, with restrained skin color and gentle tonal separation."
             "LEICA_PORTRAIT" ->
                 "Leica-inspired Portrait selected for a low-light subject with restrained contrast and skin tones."
-            "NIKON_Z9_PORTRAIT" ->
-                "Nikon Z9-inspired Portrait selected for natural skin color and gentle tonal separation."
             "LEICA_NIGHT" ->
                 "Leica-inspired Night selected for low-light tones and careful highlight handling."
             "NIKON_Z9_LANDSCAPE" ->
@@ -73,10 +109,20 @@ object PhotoSceneAnalyzer {
                 "Hasselblad-inspired Landscape selected for outdoor tonal depth and a controlled palette."
             "NIKON_Z9_STANDARD" ->
                 "Nikon Z9-inspired Standard selected for balanced color and contrast in a vivid scene."
-            "HASSELBLAD_NATURAL_COLOR" ->
-                "Hasselblad-inspired Natural Color selected for refined, moderate-chroma color and tonal depth."
-            else ->
+            "NIKON_Z9_NEUTRAL" ->
+                "Nikon Z9-inspired Neutral selected for subdued color and a flexible natural finish."
+            "NIKON_Z9_VIVID", "LEICA_CAMERA_VIVID" ->
+                "A vivid camera profile selected because the scene can support stronger color without clipping highlights."
+            "NIKON_Z9_FLAT" ->
+                "Nikon Z9-inspired Flat selected to preserve tonal latitude in a high-contrast scene."
+            "NIKON_Z9_MONOCHROME", "HASSELBLAD_BW", "LEICA_CAMERA_MONOCHROME", "LEICA_CAMERA_MONOCHROME_HC" ->
+                "A monochrome profile selected for a naturally low-chroma scene, with contrast matched to its tonal range."
+            "LEICA_CAMERA_STANDARD" ->
+                "Leica-inspired Standard selected for balanced color and moderate contrast."
+            "LEICA_CAMERA_NATURAL" ->
                 "Leica-inspired Natural selected for restrained color and smooth tonal transitions."
+            else ->
+                "Hasselblad-inspired Natural Color selected for refined, moderate-chroma color and tonal depth."
         }
 
         val sceneLight = when {
