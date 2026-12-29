@@ -39,7 +39,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }).format(new Date());
   const counterKey = "otdslr:daily-generations:" + dayKey;
   try {
-    const incrementResponse = await fetch(redisUrl.replace(/\\/$/, "") + "/incr/" + encodeURIComponent(counterKey), {
+    const incrementResponse = await fetch((redisUrl.endsWith("/") ? redisUrl.slice(0, -1) : redisUrl) + "/incr/" + encodeURIComponent(counterKey), {
       method: "POST",
       headers: { Authorization: "Bearer " + redisToken },
     });
@@ -49,7 +49,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!Number.isSafeInteger(used) || used < 1) throw new Error("Invalid daily quota response");
 
     if (used === 1) {
-      const expiryResponse = await fetch(redisUrl.replace(/\\/$/, "") + "/expire/" + encodeURIComponent(counterKey) + "/172800", {
+      const expiryResponse = await fetch((redisUrl.endsWith("/") ? redisUrl.slice(0, -1) : redisUrl) + "/expire/" + encodeURIComponent(counterKey) + "/172800", {
         method: "POST",
         headers: { Authorization: "Bearer " + redisToken },
       });
