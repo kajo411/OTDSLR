@@ -32,6 +32,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -74,13 +75,6 @@ private val GlassTint = Color(0xFFB8C7D9)
 private val Gold = Color(0xFFE8C58D)
 private val Muted = Color(0xFF9B9DA3)
 
-private fun portraitBlurStrength(preset: String): Float = when (preset) {
-    "Soft Blur" -> 0.24f
-    "Hasselblad Blur" -> 0.62f
-    else -> 0.40f
-}
-
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,12 +92,11 @@ class MainActivity : ComponentActivity() {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
 
             var sample = 1
-            // Keep more of the source photo's real detail while bounding memory use.
-            // A 24 MP ceiling avoids the aggressive downsampling that softened
-            // higher-resolution phone photos in the previous 16 MP / 4096 px path.
-            while (bounds.outWidth / sample > 6144 ||
-                bounds.outHeight / sample > 6144 ||
-                (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 24_000_000L
+            // A 12 MP processing ceiling keeps Apply responsive while preserving
+            // ample detail for everyday sharing and printing.
+            while (bounds.outWidth / sample > 4608 ||
+                bounds.outHeight / sample > 4608 ||
+                (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 12_000_000L
             ) sample *= 2
 
             val options = BitmapFactory.Options().apply {
@@ -373,9 +366,6 @@ private fun OtdslrEditor(
     var portraitMode by remember { mutableStateOf(false) }
     var digicamMode by remember { mutableStateOf(false) }
     var digicamStyle by remember { mutableStateOf("CCD") }
-    var portraitPreset by remember { mutableStateOf("Natural") }
-    var portraitPreview by remember { mutableStateOf<Bitmap?>(null) }
-    var portraitPreviewJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
@@ -435,30 +425,8 @@ private fun OtdslrEditor(
             }
         }
         enhanced = result.bitmap
-        portraitPreviewJob?.cancel()
-        portraitPreview?.takeIf { it !== result.bitmap }?.recycle()
-        portraitPreview = null
         portraitMode = decision.look == "LEICA_PORTRAIT"
         digicamMode = decision.look.startsWith("DIGICAM_")
-        if (portraitMode && !forceMonochrome) {
-            val strength = portraitBlurStrength(portraitPreset)
-            val scale = minOf(1f, 900f / maxOf(result.bitmap.width, result.bitmap.height))
-            val previewBase = if (scale < 1f) {
-                Bitmap.createScaledBitmap(
-                    result.bitmap,
-                    (result.bitmap.width * scale).toInt().coerceAtLeast(1),
-                    (result.bitmap.height * scale).toInt().coerceAtLeast(1),
-                    true
-                )
-            } else result.bitmap.copy(Bitmap.Config.ARGB_8888, true)
-            val previewApplied = withContext(Dispatchers.Default) {
-                PortraitBokeh.applyInPlace(previewBase, strength)
-            }
-            portraitPreview = if (previewApplied) previewBase else {
-                previewBase.recycle()
-                null
-            }
-        }
         if (forceMonochrome) {
             hasBwApplied = true
         } else {
@@ -482,12 +450,8 @@ private fun OtdslrEditor(
                 val bitmap = loadPhoto(uri)
                 original = bitmap
                 enhanced = null
-                portraitPreview?.recycle()
-                portraitPreview = null
-                portraitPreset = "Natural"
                 portraitMode = false
                 digicamMode = false
-                portraitPreviewJob?.cancel()
                 colorEnhanced = null
                 analysis = null
                 autoAnalysis = null
@@ -543,10 +507,18 @@ private fun OtdslrEditor(
                 contentAlignment = Alignment.Center
             ) {
                 val source = original
-                val result = portraitPreview ?: enhanced
+                val result = enhanced
                 if (source != null && result != null) {
                     BoxWithConstraints(
-                        Modifier.fillMaxSize()
+                        Modifier.fillMaxSize().pointerInput(source, result) {
+                            detectDragGestures(
+                                onDragStart = { point -> sliderPosition = (point.x / size.width).coerceIn(0f, 1f) },
+                                onDrag = { change, _ ->
+                                    sliderPosition = (change.position.x / size.width).coerceIn(0f, 1f)
+                                    change.consume()
+                                }
+                            )
+                        }
                     ) {
                         Image(
                             bitmap = result.asImageBitmap(),
@@ -672,9 +644,6 @@ private fun OtdslrEditor(
                         val choosePortrait = mode == "Portrait"
                         val chooseDigicam = mode == "Digicam"
                         if (choosePortrait == portraitMode && chooseDigicam == digicamMode) return@GlassTabs
-                        portraitPreviewJob?.cancel()
-                        portraitPreview?.recycle()
-                        portraitPreview = null
                         portraitMode = choosePortrait
                         digicamMode = chooseDigicam
                         scope.launch {
@@ -745,66 +714,7 @@ private fun OtdslrEditor(
                 }
                 Spacer(Modifier.height(10.dp))
             }
-            if (portraitMode && enhanced != null && !hasBwApplied) {
-                GlassPanel(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("Portrait Blur", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("MEITU-INSPIRED", color = Muted, style = MaterialTheme.typography.labelSmall)
-                        }
-                        Spacer(Modifier.height(9.dp))
-                        GlassTabs(
-                            options = listOf("Soft Blur", "Natural", "Hasselblad Blur"),
-                            selected = portraitPreset,
-                            onSelected = { preset ->
-                                if (preset == portraitPreset || isProcessing) return@GlassTabs
-                                portraitPreset = preset
-                                val base = enhanced ?: return@GlassTabs
-                                portraitPreviewJob?.cancel()
-                                portraitPreviewJob = scope.launch {
-                                    isProcessing = true
-                                    status = "Rendering Portrait"
-                                    processingDetail = "Refining Subject And Background Separation"
-                                    try {
-                                        val scale = minOf(1f, 900f / maxOf(base.width, base.height))
-                                        val preview = if (scale < 1f) Bitmap.createScaledBitmap(
-                                            base, (base.width * scale).toInt().coerceAtLeast(1),
-                                            (base.height * scale).toInt().coerceAtLeast(1), true
-                                        ) else base.copy(Bitmap.Config.ARGB_8888, true)
-                                        val applied = withContext(Dispatchers.Default) {
-                                            PortraitBokeh.applyInPlace(preview, portraitBlurStrength(preset))
-                                        }
-                                        if (applied && portraitMode && portraitPreset == preset) {
-                                            portraitPreview?.takeIf { it !== base }?.recycle()
-                                            portraitPreview = preview
-                                        } else {
-                                            preview.recycle()
-                                            if (!applied) {
-                                                status = "Portrait Subject Not Detected"
-                                                processingDetail = "Keeping The Edited Photo Unblurred"
-                                            }
-                                        }
-                                    } finally {
-                                        isProcessing = false
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            height = 42.dp
-                        )
-                        Text(
-                            when (portraitPreset) {
-                                "Soft Blur" -> "Gentle background separation · subtle falloff"
-                                "Hasselblad Blur" -> "More pronounced optical-style falloff"
-                                else -> "Balanced depth · soft transitions around hair and clothing"
-                            },
-                            color = Muted, style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(top = 7.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
             }
             if (!isProcessing && status != "Done" && original != null) {
                 Text(status, color = Muted, style = MaterialTheme.typography.bodySmall,
@@ -904,15 +814,6 @@ private fun OtdslrEditor(
                             progress = 0.96f
                             processingDetail = "Writing Full-Quality Jpeg To Pictures/OTDSLR"
                             try {
-                                val output = if (portraitMode && !hasBwApplied) {
-                                    result.copy(Bitmap.Config.ARGB_8888, true).also { bitmap ->
-                                        withContext(Dispatchers.Default) {
-                                            PortraitBokeh.applyInPlace(bitmap, portraitBlurStrength(portraitPreset))
-                                        }
-                                    }
-                                } else result
-                                status = if (savePhoto(output)) "Saved" else "Couldn't save"
-                                if (output !== result) output.recycle()
                                 progress = if (status == "Saved") 1f else 0f
                                 processingDetail = if (status == "Saved") "Saved To Pictures/OTDSLR" else "Please Try Saving Again"
                             } catch (_: Exception) {
