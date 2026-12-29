@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.webkit.WebViewAssetLoader
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
     private var relightBaseBitmap: Bitmap? = null
+    private var relightJob: Job? = null
     private val pageReady = AtomicBoolean(false)
     private val reactReady = mutableStateOf(false)
     private val startupMessage = mutableStateOf("Starting OTDSLR…")
@@ -274,6 +277,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         logDebug("LIFECYCLE", "MainActivity onDestroy")
         pageReady.set(false)
+        relightJob?.cancel()
+        relightJob = null
         reactReady.value = false
         webView?.apply {
             removeJavascriptInterface("OTDSLR")
@@ -372,34 +377,32 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun relightPhoto(strength: Float) {
-            scope.launch {
+            relightJob?.cancel()
+            relightJob = scope.launch {
                 val source = originalBitmap
                 val base = relightBaseBitmap ?: editedBitmap ?: originalBitmap
                 if (source == null || base == null) {
                     dispatch("onError", JSONObject().put("message", "Choose a photo first.").toString())
                     return@launch
                 }
-                dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
                     logDebug("RELIGHT", "Dynamic relight requested; strength=$strength")
-                    dispatch("onProgress", JSONObject().put("progress", 0.08).put("detail", "Detecting people and balancing exposure").toString())
                     val result = withContext(Dispatchers.Default) {
                         SubjectRelight.apply(source, base, strength)
                     }
-                    if (result == null) {
-                        dispatch("onError", JSONObject().put("message", "Subject detection was unavailable for this photo.").toString())
-                    } else {
+                    if (result != null) {
                         editedBitmap?.takeIf { it !== source && it !== base && it !== result && !it.isRecycled }?.recycle()
                         editedBitmap = result
                         val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result, 2048, 90) }
                         dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
-                        logDebug("RELIGHT", "Dynamic relight completed")
+                        logDebug("RELIGHT", "Dynamic relight completed at strength=$strength")
                     }
+                } catch (cancelled: CancellationException) {
+                    logDebug("RELIGHT", "Superseded by a newer slider value")
+                    throw cancelled
                 } catch (error: Exception) {
                     logDebug("RELIGHT_ERROR", "${error.javaClass.simpleName}: ${error.message}")
                     dispatch("onError", JSONObject().put("message", error.message ?: "Relight could not be applied.").toString())
-                } finally {
-                    dispatch("onBusy", JSONObject().put("busy", false).toString())
                 }
             }
         }
