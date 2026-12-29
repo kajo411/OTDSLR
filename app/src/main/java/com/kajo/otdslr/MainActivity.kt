@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(11, 12, 14)
         window.navigationBarColor = android.graphics.Color.rgb(11, 12, 14)
         window.decorView.systemUiVisibility = 0
-        setContent { OtdslrEditor(::decodePhoto, ::savePhoto) }
+        setContent { OtdslrEditor(::decodePhoto, ::savePhoto, CloudAiEditor::edit) }
     }
 
     private suspend fun decodePhoto(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
@@ -135,7 +135,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun OtdslrEditor(
     loadPhoto: suspend (Uri) -> Bitmap?,
-    savePhoto: suspend (Bitmap) -> Boolean
+    savePhoto: suspend (Bitmap) -> Boolean,
+    editPhoto: suspend (Bitmap, String) -> Bitmap
 ) {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
@@ -362,26 +363,24 @@ private fun OtdslrEditor(
                     val source = original ?: return@Button
                     scope.launch {
                         isProcessing = true
-                        status = "Enhancing on device…"
+                        status = "Sending photo to cloud AI…"
                         try {
-                            val (result, portraitApplied) = withContext(Dispatchers.Default) {
-                                val toned = ImageEnhancer.enhance(source, selectedLook)
-                                val applied = if (portraitBokeh) {
-                                    PortraitBokeh.applyInPlace(toned, bokehStrength)
-                                } else false
-                                toned to applied
+                            val prompt = buildString {
+                                append(AiPromptBuilder.build(selectedLook))
+                                if (portraitBokeh) {
+                                    append("\n\nApply natural depth-aware background blur at " + (bokehStrength * 100).toInt() + "% strength. Keep the subject sharp and unchanged.")
+                                }
                             }
+                            val result = editPhoto(source, prompt)
                             enhanced = result
                             showOriginal = false
-                            status = when {
-                                portraitBokeh && portraitApplied -> "Enhancement complete • portrait bokeh applied"
-                                portraitBokeh -> "Color enhancement complete • no clear person detected"
-                                else -> "Enhancement complete"
-                            }
+                            status = "Cloud AI edit complete • $selectedLook look"
+                        } catch (error: IllegalStateException) {
+                            status = error.message ?: "Cloud AI is not configured yet"
                         } catch (_: OutOfMemoryError) {
-                            status = "Photo is too large to process on this device"
+                            status = "Photo is too large to process"
                         } catch (_: Exception) {
-                            status = "Enhancement failed. Please try again."
+                            status = "Cloud AI edit failed. Check connection and try again."
                         } finally {
                             isProcessing = false
                         }
@@ -446,7 +445,7 @@ private fun OtdslrEditor(
             HorizontalDivider(color = PanelRaised)
             Spacer(Modifier.height(14.dp))
             Text(
-                "PRIVATE BY DESIGN  •  PROCESSED ON YOUR DEVICE",
+                "CLOUD AI PROCESSING  •  ORIGINAL PHOTO KEPT IN APP",
                 color = Muted,
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center
