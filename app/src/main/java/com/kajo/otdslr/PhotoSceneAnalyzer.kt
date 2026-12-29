@@ -18,7 +18,9 @@ data class SceneDecision(
     val scene: String,
     val look: String,
     val reason: String,
-    val aiPowered: Boolean
+    val aiPowered: Boolean,
+    val prompt: String = "",
+    val engine: String = "ON-DEVICE AI"
 )
 
 /**
@@ -72,7 +74,7 @@ object PhotoSceneAnalyzer {
             .find(text)?.groupValues?.get(1)?.trim()?.take(120).orEmpty()
                 .ifBlank { "Selected from the image's composition and lighting." }
         if (analysisBitmap !== bitmap) analysisBitmap.recycle()
-        SceneDecision(scene, look, reason, true)
+        SceneDecision(scene, look, reason, true, AiPromptBuilder.build(look), "GEMINI NANO")
     }.getOrNull()
 
     private suspend fun analyzeWithImageLabels(bitmap: Bitmap): SceneDecision {
@@ -106,7 +108,7 @@ object PhotoSceneAnalyzer {
         } else {
             "On-device image labels: ${labels.take(4).joinToString(", ")}."
         }
-        return SceneDecision(scene, look, reason, false)
+        return SceneDecision(scene, look, reason, false, AiPromptBuilder.build(look), "ON-DEVICE AI")
     }
 
     private fun scaledForAnalysis(source: Bitmap): Bitmap {
