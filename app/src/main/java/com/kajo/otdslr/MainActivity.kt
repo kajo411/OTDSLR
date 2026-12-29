@@ -187,11 +187,35 @@ private fun GlassPanel(
                 ),
                 shape
             ),
-        content = content
+        content = {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent)
+                            )
+                        )
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(1.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, Color.White.copy(alpha = 0.58f), Color.Transparent)
+                            )
+                        )
+                )
+                content()
+            }
+        }
     )
 }
-
-@Composable
 private fun OtdslrEditor(
     loadPhoto: suspend (Uri) -> Bitmap?,
     savePhoto: suspend (Bitmap) -> Boolean
