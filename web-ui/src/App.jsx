@@ -11,42 +11,42 @@ const LOOKS = [
 
 
 const LOOK_GUIDES = {
-  Auto: { description: "AI reads the photo and chooses a restrained profile that fits the scene. It does not apply anything until you press Apply Look.", source: "OTDSLR scene analysis", url: "" },
-  Natural: { description: "Keeps colors believable, with moderate contrast and smooth tonal transitions. A good everyday starting point.", source: "Hasselblad Natural Colour Solution (color and tone reference)", url: "https://master.hasselblad.com/learn/hasselblad-natural-colour-solution/" },
-  Portrait: { description: "Uses softer rendering around skin and gentler detail so portraits feel natural rather than over-sharpened.", source: "Sony Creative Look — PT / Portrait", url: "https://www.sony.ca/creativelook" },
-  Night: { description: "A custom OTDSLR night treatment intended to keep bright points controlled while retaining the atmosphere of darker scenes.", source: "OTDSLR custom look; not an official camera preset", url: "" },
-  Landscape: { description: "Designed for outdoor scenes, with clearer greens and blues while keeping color and contrast under control.", source: "Nikon Picture Controls — Landscape", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
-  Monochrom: { description: "Converts the image to black and white while shaping the separation between highlights, midtones, and shadows.", source: "Nikon Picture Controls / Sony Creative Look — Monochrome", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
-  CCD: { description: "A custom compact-digital inspired treatment with crisp color. It is an OTDSLR creative interpretation, not a specific camera sensor emulation.", source: "OTDSLR original creative look", url: "" },
-  Flash: { description: "A custom direct-flash inspired treatment. The result is a stylistic interpretation, not a simulation of a specific camera or flash unit.", source: "OTDSLR original creative look", url: "" },
-  Y2K: { description: "A custom early-digital inspired color treatment with a playful retro mood; it is not an official camera preset.", source: "OTDSLR original creative look", url: "" },
-  Hasselblad: { description: "Inspired by HNCS: natural-looking color, smooth transitions, and careful handling of subtle tones such as skin. The OTDSLR profile is an interpretation, not Hasselblad's proprietary processing.", source: "Hasselblad Natural Colour Solution (HNCS)", url: "https://master.hasselblad.com/learn/hasselblad-natural-colour-solution/" },
-  "Nikon Z9": { description: "Based on Nikon Picture Control concepts such as Standard, Neutral, Vivid, Portrait, Landscape, Flat, and Monochrome. This is an OTDSLR adaptation, not Nikon firmware.", source: "Nikon Picture Controls — official guide", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
-  Leica: { description: "Based on Leica's documented Film Looks: Standard, Vivid, Natural, Monochrome, and Monochrome High Contrast. OTDSLR recreates the broad character, not Leica's proprietary color science.", source: "Leica Looks — official guide", url: "https://leica-camera.com/en-US/photography/leica-looks" }
+  Auto: { description: "Auto studies the photo before choosing a look. It considers the scene, dominant colors, brightness, contrast and whether people are present, then selects the closest matching OTDSLR profile. It is designed to make a balanced starting point rather than force a dramatic filter. Nothing changes until you press Apply Look.", source: "OTDSLR scene analysis", url: "" },
+  Natural: { description: "Natural keeps the scene close to how it looked to your eyes. Colors stay believable, skin is not pushed too warm or too saturated, highlights roll off gently, and shadows keep detail instead of turning harsh. Choose it for everyday photos when you want a clean result without an obvious filter.", source: "Hasselblad Natural Colour Solution (color and tone reference)", url: "https://master.hasselblad.com/learn/hasselblad-natural-colour-solution/" },
+  Portrait: { description: "Portrait gives people priority. It aims for believable skin color, softer contrast around faces and controlled sharpening so fine detail remains natural instead of looking crunchy. The background is not automatically blurred; subject separation depends on the photo and the depth information available.", source: "Sony Creative Look — PT / Portrait", url: "https://www.sony.ca/creativelook" },
+  Night: { description: "Night is tuned for low-light scenes. It aims to keep lamps and other bright points from dominating, retain useful shadow detail, and preserve the mood of the dark environment. It should not turn night into daylight or flatten every shadow; noise and motion blur already present in the original photo may remain.", source: "OTDSLR custom look; not an official camera preset", url: "" },
+  Landscape: { description: "Landscape gives outdoor colors a little more definition. Greens and blues become easier to distinguish, distant details gain restrained clarity, and contrast is shaped to keep both bright skies and darker foreground areas readable. It avoids pushing saturation so far that foliage or skies look artificial.", source: "Nikon Picture Controls — Landscape", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
+  Monochrom: { description: "Monochrom removes color and builds the image from brightness alone. It separates bright areas, midtones and shadows so the subject remains readable without relying on color. The result is intended to feel tonal and photographic, not simply like a desaturated image.", source: "Nikon Picture Controls / Sony Creative Look — Monochrome", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
+  CCD: { description: "CCD is a creative nod to early compact digital photography. It uses a more direct, crisp color character and a slightly nostalgic digital feel. It is not a literal recreation of a particular CCD sensor; real cameras differed widely in color, sharpening and highlight response.", source: "OTDSLR original creative look", url: "" },
+  Flash: { description: "Flash is inspired by the look of a photograph lit with direct on-camera flash: a more clearly lit subject, firmer contrast and lively highlights. It is a creative color treatment, not a physical flash simulator. The result still depends on the original light direction, subject and background.", source: "OTDSLR original creative look", url: "" },
+  Y2K: { description: "Y2K takes inspiration from early-2000s digital photos. Expect a playful color cast, a little extra punch and a nostalgic snapshot mood. It is an original OTDSLR style rather than an official camera profile, and it should not be mistaken for a faithful reproduction of a specific camera.", source: "OTDSLR original creative look", url: "" },
+  Hasselblad: { description: "This OTDSLR interpretation takes inspiration from Hasselblad Natural Colour Solution (HNCS). The goal is subtle, believable color, smooth transitions between tones and careful rendering of delicate colors such as skin. It is not Hasselblad firmware or proprietary color science; it is our own camera-inspired treatment based on the broad principles described in the reference.", source: "Hasselblad Natural Colour Solution (HNCS)", url: "https://master.hasselblad.com/learn/hasselblad-natural-colour-solution/" },
+  "Nikon Z9": { description: "This family follows the idea behind Nikon Picture Controls: different starting points for color, contrast and tonal response, from Neutral and Flat to Vivid, Portrait and Landscape. Each option is adapted by OTDSLR for this editor. It is not Nikon firmware and does not reproduce Nikon's proprietary processing.", source: "Nikon Picture Controls — official guide", url: "https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/picture-controls-step-by-step" },
+  Leica: { description: "This family is inspired by the documented character of Leica Looks, including natural, vivid and monochrome approaches. The aim is restrained color, purposeful contrast and expressive black-and-white tonality. These are OTDSLR interpretations, not Leica camera profiles or proprietary Leica color science.", source: "Leica Looks — official guide", url: "https://leica-camera.com/en-US/photography/leica-looks" }
 };
 
 const HASSELBLAD_TYPES = [
-  ["HASSELBLAD_NATURAL_COLOR", "Natural Color", "Balanced, refined color with gentle contrast and lifelike skin tones."],
-  ["HASSELBLAD_PORTRAIT", "Portrait", "Soft skin-friendly color, calm highlights and elegant tonal separation."],
-  ["HASSELBLAD_LANDSCAPE", "Landscape", "Rich yet controlled greens and blues with deeper atmospheric contrast."],
-  ["HASSELBLAD_BW", "Black & White", "Clean monochrome with smooth highlights and sculpted shadows."]
+  ["HASSELBLAD_NATURAL_COLOR", "Natural Color", "Balanced color with gentle contrast. Skin tones stay believable, bright areas transition smoothly, and the overall image remains calm rather than punchy."],
+  ["HASSELBLAD_PORTRAIT", "Portrait", "A portrait-oriented rendering with natural skin color, controlled highlights and soft separation between the person and the surrounding tones."],
+  ["HASSELBLAD_LANDSCAPE", "Landscape", "Outdoor color with more definition in greens and blues. Contrast adds depth while keeping skies and darker landscape areas from becoming harsh."],
+  ["HASSELBLAD_BW", "Black & White", "A black-and-white treatment with smooth bright tones and deeper shadows, while preserving enough midtone detail to describe texture."]
 ];
 const NIKON_Z9_TYPES = [
-  ["NIKON_Z9_STANDARD", "Standard", "Balanced contrast and color for everyday scenes."],
-  ["NIKON_Z9_NEUTRAL", "Neutral", "Subtle color and restrained contrast for a natural, editable result."],
-  ["NIKON_Z9_VIVID", "Vivid", "More expressive color for scenes with strong primary colors."],
-  ["NIKON_Z9_PORTRAIT", "Portrait", "Natural-looking skin tones with gentle tonal separation."],
-  ["NIKON_Z9_RICH_TONE_PORTRAIT", "Rich Tone Portrait", "Richer portrait color while protecting complexion highlights."],
-  ["NIKON_Z9_LANDSCAPE", "Landscape", "Defined outdoor color with controlled greens and blues."],
-  ["NIKON_Z9_FLAT", "Flat", "Soft contrast and broad tonal retention for later editing."],
-  ["NIKON_Z9_MONOCHROME", "Monochrome", "Neutral black and white with controlled tonal detail."]
+  ["NIKON_Z9_STANDARD", "Standard", "A versatile everyday profile: moderate contrast, familiar color and a balanced relationship between highlights and shadows."],
+  ["NIKON_Z9_NEUTRAL", "Neutral", "Lower-key color and gentle contrast keep the image understated. This is a useful starting point when you want room for further editing."],
+  ["NIKON_Z9_VIVID", "Vivid", "Stronger saturation and contrast make vivid subjects stand out. Use it when the scene can handle extra color without making skin or foliage look exaggerated."],
+  ["NIKON_Z9_PORTRAIT", "Portrait", "Prioritizes believable skin color and gentle contrast around faces, while keeping the rest of the scene balanced."],
+  ["NIKON_Z9_RICH_TONE_PORTRAIT", "Rich Tone Portrait", "Adds a little more depth and richness to portrait color while aiming to keep bright skin areas from looking washed out."],
+  ["NIKON_Z9_LANDSCAPE", "Landscape", "Gives outdoor scenes clearer color separation, especially in greens and blues, without making every color equally intense."],
+  ["NIKON_Z9_FLAT", "Flat", "Uses flatter contrast so more of the tonal range remains available for later adjustments. The preview may look less punchy by design."],
+  ["NIKON_Z9_MONOCHROME", "Monochrome", "Removes color and builds a balanced monochrome image, keeping highlight, midtone and shadow detail distinct."]
 ];
 const LEICA_TYPES = [
-  ["LEICA_CAMERA_STANDARD", "Standard", "Balanced color, moderate contrast and realistic saturation."],
-  ["LEICA_CAMERA_NATURAL", "Natural", "Softened saturation and smooth tonal transitions."],
-  ["LEICA_CAMERA_VIVID", "Vivid", "Stronger color and contrast for lively scenes."],
-  ["LEICA_CAMERA_MONOCHROME", "Monochrome", "Understated black and white with gentle gradation."],
-  ["LEICA_CAMERA_MONOCHROME_HC", "Monochrome High Contrast", "Bold black and white with stronger light-and-shadow separation."]
+  ["LEICA_CAMERA_STANDARD", "Standard", "A balanced starting point with moderate contrast and realistic saturation. It aims for a composed image without a strong color cast."],
+  ["LEICA_CAMERA_NATURAL", "Natural", "Keeps saturation restrained and transitions between bright and dark tones smooth, giving the image a quieter, more natural character."],
+  ["LEICA_CAMERA_VIVID", "Vivid", "Makes colors and contrast more expressive. It works best when the original scene has enough light and color information to support the stronger treatment."],
+  ["LEICA_CAMERA_MONOCHROME", "Monochrome", "A restrained monochrome look with gradual transitions from highlights to shadows and a quieter overall contrast."],
+  ["LEICA_CAMERA_MONOCHROME_HC", "Monochrome High Contrast", "A more graphic monochrome treatment. Stronger contrast separates light from shadow, giving shapes and textures a more dramatic presence."]
 ];
 const PROFILE_FAMILIES = {
   Hasselblad: HASSELBLAD_TYPES,
@@ -381,7 +381,7 @@ function App() {
           {currentImage ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
             <AppButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></AppButton>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{editResult && !showOriginal ? "EDITED PREVIEW" : "ORIGINAL PHOTO"}</span><AppButton className="preview-action" onClick={() => setZoom(1)}>RESET VIEW</AppButton></div>}
-          {hasPhoto && editResult && <AppButton className="compare-button" onClick={() => setShowOriginal(value => !value)}><Icon name="compare"/>{showOriginal ? "SHOW RESULT" : "BEFORE"}</AppButton>}
+          {hasPhoto && editResult && <div className="preview-compare" role="group" aria-label="Compare original and edited photo"><AppButton className={"compare-segment " + (showOriginal ? "active" : "")} aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>BEFORE</AppButton><AppButton className={"compare-segment " + (!showOriginal ? "active" : "")} aria-pressed={!showOriginal} onClick={() => setShowOriginal(false)}>AFTER</AppButton></div>}
           {busy && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Developing your photo</b><small>{progressText}</small></div>}
         </div>
         <div className="look-section">
@@ -399,21 +399,25 @@ function App() {
         <p className="view-copy">Natural fill-flash lighting, calculated from your photo. AI balances the subject with the existing scene instead of simply increasing brightness.</p>
         <div className={"preview-frame relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")}>
           {currentImage ? <LivePreviewImage src={currentImage}/> : <AppButton className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></AppButton>}
-          {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{relightResult && !showOriginal ? "AI RELIGHT RESULT" : "ORIGINAL PHOTO"}</span><AppButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</AppButton></div>}
+          {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{relightResult && !showOriginal ? "AI RELIGHT RESULT" : "ORIGINAL PHOTO"}</span></div>}
+          {hasPhoto && relightResult && <div className="preview-compare" role="group" aria-label="Compare original and relit photo"><AppButton className={"compare-segment " + (showOriginal ? "active" : "")} aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>BEFORE</AppButton><AppButton className={"compare-segment " + (!showOriginal ? "active" : "")} aria-pressed={!showOriginal} onClick={() => setShowOriginal(false)}>AFTER</AppButton></div>}
           {relightAnalyzing && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Reading the light</b><small>Balancing subject and environment…</small></div>}
         </div>
-        <section className="relight-analysis-card auto-relight-card" >
-          <div className="relight-mode-picker"  role="tablist" aria-label="Relight strength">
-            {[["Soft", "Gentle, subtle fill"], ["Realistic", "Balanced DSLR-style flash"], ["Strong", "More noticeable subject lift"]].map(([mode, description]) => <AppButton key={mode} role="tab" aria-selected={relightMode === mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing} aria-label={mode + ": " + description}><b>{mode}</b><small>{description}</small></AppButton>)}
+        <section className="relight-workspace-card">
+          <div className="relight-card-heading"><div><p className="eyebrow">LIGHTING CHARACTER</p><h2>Choose the result you want</h2></div><span>01 / 02</span></div>
+          <div className="relight-mode-picker" role="group" aria-label="Relight strength">
+            {[["Soft", "Gentle lift"], ["Realistic", "Natural flash"], ["Strong", "More lift"]].map(([mode, description]) => <AppButton key={mode} aria-pressed={relightMode === mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing}><b>{mode}</b><small>{description}</small></AppButton>)}
           </div>
-          <div className="analysis-copy"><span className={"analysis-indicator " + (relightAnalyzing ? "working" : relightAnalyzed ? "complete" : "")}><i/></span>
-            <div><b>{relightAnalyzing ? "Creating natural fill light…" : relightAnalyzed && relightResult ? "AI Relight applied" : "One-tap AI Relight"}</b>
-              <small>{relightAnalyzing ? "Analyzing subject exposure, background brightness and light falloff." : "AI detects underlit areas and applies soft, directional fill while protecting highlights and the original atmosphere."}</small>
+          <div className="relight-analysis-summary">
+            <span className={"analysis-indicator " + (relightAnalyzing ? "working" : relightAnalyzed ? "complete" : "")}><i/></span>
+            <div><b>{relightAnalyzing ? "Reading the light in your photo" : relightAnalyzed && relightResult ? "Relight preview is ready" : "What Auto Relight does"}</b>
+              <small>{relightAnalyzing ? "Checking subject exposure, background brightness and natural light falloff." : "It lifts the subject selectively, keeps bright areas under control, and preserves the darker background so the result feels like real fill-flash."}</small>
             </div>
           </div>
-          <AppButton className="main-action analysis-button auto-relight-button" onClick={() => { if (!hasPhoto || busy || relightAnalyzing) return; setRelightAnalyzing(true); setShowOriginal(false); setSaved(false); log("RELIGHT_AUTO", "One-tap AI Auto Relight requested"); if (!native("autoRelight", relightMode.toLowerCase())) setRelightAnalyzing(false); }} disabled={!hasPhoto || busy || relightAnalyzing}>
-            <Icon name="sparkle"/>{relightAnalyzing ? "Working…" : relightAnalyzed && relightResult ? "Relight again" : "Auto Relight"}
+          <AppButton className="main-action auto-relight-button" onClick={() => { if (!hasPhoto || busy || relightAnalyzing) return; setRelightAnalyzing(true); setShowOriginal(false); setSaved(false); log("RELIGHT_AUTO", "One-tap AI Auto Relight requested"); if (!native("autoRelight", relightMode.toLowerCase())) setRelightAnalyzing(false); }} disabled={!hasPhoto || busy || relightAnalyzing}>
+            <Icon name="sparkle"/>{relightAnalyzing ? "Analyzing photo…" : relightAnalyzed && relightResult ? "Apply Relight Again" : "Auto Relight"}
           </AppButton>
+          {!hasPhoto && <p className="relight-empty-hint">Choose a photo first. Your original image will remain untouched.</p>}
         </section>
         <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzing ? "AI LIGHTING ANALYSIS IN PROGRESS" : "NATURAL FILL · ORIGINAL DETAIL PRESERVED"}</span><AppButton className="secondary-action" disabled={!hasPhoto || busy || relightAnalyzing} onClick={resetPhoto}>Reset photo</AppButton></div>
       </section>}
