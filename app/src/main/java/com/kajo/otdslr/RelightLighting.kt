@@ -65,12 +65,24 @@ internal object RelightLighting {
         val spill = background * (key * 0.012f + fill * 0.008f)
         val energy = (strength * (directional + spill + ambient * subject) *
             (0.18f + shadowWeight * 0.82f) * highlightProtection).coerceIn(0f, 0.22f)
+
+        // Subtle ambient pull-down creates the subject/background separation
+        // of a balanced fill-flash exposure. It only affects confident
+        // background pixels and brighter ambient regions; dark backgrounds
+        // and the subject mask are protected to avoid crushed shadows/halos.
+        val backgroundBrightness = smoothRange(0.28f, 0.76f, localLuminance)
+        val backgroundHighlightGuard = 1f - smoothRange(0.72f, 0.96f, luminance) * 0.55f
+        val backgroundDim = (background * strength * backgroundBrightness *
+            backgroundHighlightGuard * (0.035f + ambientBalance * 0.045f))
+            .coerceIn(0f, 0.065f)
+
         val warmKey = key * keyDiffuse * subject * strength * 0.012f
         val coolRim = rim * rimDiffuse * subject * strength * 0.006f
         val gain = 1f + energy
-        output[0] = (red * gain + red * warmKey - red * coolRim * 0.20f).coerceIn(0f, 255f)
-        output[1] = (green * gain + green * warmKey * 0.36f + green * coolRim * 0.06f).coerceIn(0f, 255f)
-        output[2] = (blue * gain - blue * warmKey * 0.24f + blue * coolRim).coerceIn(0f, 255f)
+        val backgroundGain = 1f - backgroundDim
+        output[0] = (red * gain * (subject + background * backgroundGain) + red * warmKey - red * coolRim * 0.20f).coerceIn(0f, 255f)
+        output[1] = (green * gain * (subject + background * backgroundGain) + green * warmKey * 0.36f + green * coolRim * 0.06f).coerceIn(0f, 255f)
+        output[2] = (blue * gain * (subject + background * backgroundGain) - blue * warmKey * 0.24f + blue * coolRim).coerceIn(0f, 255f)
     }
 
     private fun pointLight(x: Float, y: Float, lx: Float, ly: Float, radius: Float, falloff: Float): Float {
