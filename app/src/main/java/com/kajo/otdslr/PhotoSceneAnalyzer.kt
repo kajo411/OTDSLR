@@ -64,7 +64,7 @@ object PhotoSceneAnalyzer {
                 maxOutputTokens = 80
             }
         )
-        val text = response.text.orEmpty()
+        val text = response.candidates.firstOrNull()?.text.orEmpty()
         val look = Regex("(?im)^LOOK\\s*:\\s*(SONY|CANON|LEICA|FUJIFILM|AUTO)\\b")
             .find(text)?.groupValues?.get(1)?.uppercase(Locale.ROOT)
             ?: return null
