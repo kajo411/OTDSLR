@@ -84,8 +84,8 @@ object PhotoSceneAnalyzer {
 
     private suspend fun analyzeSignals(bitmap: Bitmap): Signals {
         val labels = detectLabels(bitmap)
-        val sampleW = minOf(96, bitmap.width)
-        val sampleH = minOf(96, bitmap.height)
+        val sampleW = minOf(72, bitmap.width)
+        val sampleH = minOf(72, bitmap.height)
         val sample = Bitmap.createScaledBitmap(bitmap, sampleW, sampleH, true)
         var luminance = 0.0
         var chroma = 0.0
@@ -107,7 +107,7 @@ object PhotoSceneAnalyzer {
 
     private suspend fun detectLabels(bitmap: Bitmap): Set<String> =
         suspendCancellableCoroutine { continuation ->
-            val maxSide = 512
+            val maxSide = 384
             val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
             val sample = if (scale < 1f) {
                 Bitmap.createScaledBitmap(
