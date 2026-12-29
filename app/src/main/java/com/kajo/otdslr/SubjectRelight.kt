@@ -27,7 +27,9 @@ object SubjectRelight {
         val values: FloatArray
     )
 
-    suspend fun apply(source: Bitmap, edited: Bitmap): Bitmap? {
+    suspend fun apply(source: Bitmap, edited: Bitmap, strength: Float = 1f): Bitmap? {
+        val amount = strength.coerceIn(0f, 1f)
+        if (amount <= 0f) return edited.copy(Bitmap.Config.ARGB_8888, true)
         val mask = detectPerson(source) ?: return null
         if (mask.width < 2 || mask.height < 2) return null
 
@@ -78,11 +80,11 @@ object SubjectRelight {
                 // Gently lift a person without washing out already bright skin/clothes.
                 val editedLuma = (54f * r + 183f * g + 19f * b) / 256f
                 val subjectHeadroom = ((0.92f - editedLuma / 255f) / 0.42f).coerceIn(0f, 1f)
-                val subjectGain = 1f + person * 0.095f * subjectHeadroom
+                val subjectGain = 1f + person * 0.34f * amount * subjectHeadroom
 
                 // Only pull down bright background regions; preserve darker scenery.
                 val brightBackground = smoothStep(0.48f, 0.82f, sourceLuma) * (1f - person)
-                val backgroundGain = 1f - brightBackground * 0.105f
+                val backgroundGain = 1f - brightBackground * 0.38f * amount
 
                 val gain = (subjectGain * backgroundGain).coerceIn(0.86f, 1.11f)
                 r = (r * gain).coerceIn(0f, 255f)
