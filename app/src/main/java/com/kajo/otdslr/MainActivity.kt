@@ -715,7 +715,6 @@ private fun OtdslrEditor(
                 Spacer(Modifier.height(10.dp))
             }
             Spacer(Modifier.height(10.dp))
-            }
             if (!isProcessing && status != "Done" && original != null) {
                 Text(status, color = Muted, style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center, maxLines = 1)
