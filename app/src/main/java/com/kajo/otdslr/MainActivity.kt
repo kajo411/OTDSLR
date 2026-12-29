@@ -524,7 +524,9 @@ private fun OtdslrEditor(
                         }
                     },
                     enabled = !isProcessing,
-                    modifier = Modifier.height(36.dp),
+                    modifier = Modifier.height(40.dp).then(Modifier.clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.055f))))
+                        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f))), CircleShape)),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = Gold,
@@ -564,7 +566,9 @@ private fun OtdslrEditor(
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D806A).copy(alpha = 0.38f), contentColor = Color.White)
                 ) { Text("Save Photo", fontWeight = FontWeight.Bold) }
-                TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
+                TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing, modifier = Modifier.clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.055f))))
+                        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f))), CircleShape)) {
                     Text("Change Photo", color = Muted)
                 }
             } else if (original != null) {
@@ -583,7 +587,9 @@ private fun OtdslrEditor(
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF228303B), Color(0xF20A0B0D)))).statusBarsPadding().navigationBarsPadding().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Photo Preview", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        TextButton(onClick = { showPreview = false }) { Text("Close", color = Gold) }
+                        TextButton(onClick = { showPreview = false }, modifier = Modifier.clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.055f))))
+                        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f))), CircleShape)) { Text("Close", color = Gold) }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.Transparent), contentAlignment = Alignment.Center) {
                         val displayBitmap = if (previewMode == "Before" || editedPhoto == null) sourcePhoto else editedPhoto
