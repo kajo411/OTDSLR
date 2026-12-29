@@ -493,3 +493,12 @@
 @media(prefers-reduced-motion:reduce){
   .glass-button{will-change:auto;}
 }
+
+/* The relight strength selector uses the same travelling WebGL lens as the main navigation. */
+.relight-mode-picker[data-glass-host]{position:relative;isolation:isolate;overflow:visible;}
+.relight-mode-picker[data-glass-host]>canvas{position:absolute!important;z-index:30!important;inset:0;pointer-events:none;max-width:none;}
+.relight-mode-picker[data-glass-host]>.glass-button{position:relative;z-index:1;isolation:isolate;}
+.relight-mode-picker[data-glass-host]>.glass-button[data-glass-ready]{background:transparent!important;border-color:transparent!important;box-shadow:none!important;}
+.relight-mode-picker[data-glass-host]>.glass-button[data-glass-ready]::before,.relight-mode-picker[data-glass-host]>.glass-button[data-glass-ready]::after{content:none!important;}
+.relight-mode-picker[data-glass-host] .glass-option-highlight{inset:1px;border-radius:11px;background:rgba(255,255,255,.13);box-shadow:inset 0 1px rgba(255,255,255,.28),0 5px 16px rgba(0,0,0,.22);}
+.relight-mode-picker[data-glass-moving] .relight-mode-option{transition:none!important;}
