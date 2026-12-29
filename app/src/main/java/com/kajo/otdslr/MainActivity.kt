@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private val nativeBridge = NativeBridge()
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
+    private var editedLookName: String = "Original"
     private var relightBitmap: Bitmap? = null
     private var relightBaseBitmap: Bitmap? = null
     private var relightJob: Job? = null
@@ -104,6 +105,7 @@ class MainActivity : ComponentActivity() {
                     relightBaseBitmap = null
                     originalBitmap = decoded
                     editedBitmap = null
+                    editedLookName = "Original"
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(decoded, 2048, 88) }
                     dispatch("onPhotoSelected", JSONObject()
                         .put("dataUrl", preview)
@@ -364,6 +366,7 @@ class MainActivity : ComponentActivity() {
                             PhotoSceneAnalyzer.analyze(source, "LEICA").look
                         }
                         else -> when (look) {
+                            "Natural" -> "NATURAL"
                             "Portrait" -> "LEICA_PORTRAIT"
                             "Night" -> "LEICA_NIGHT"
                             "Landscape" -> "LEICA_LANDSCAPE"
@@ -388,7 +391,7 @@ class MainActivity : ComponentActivity() {
                             "LEICA_CAMERA_VIVID" -> "LEICA_CAMERA_VIVID"
                             "LEICA_CAMERA_MONOCHROME" -> "LEICA_CAMERA_MONOCHROME"
                             "LEICA_CAMERA_MONOCHROME_HC" -> "LEICA_CAMERA_MONOCHROME_HC"
-                            else -> "LEICA_NATURAL"
+                            else -> "NATURAL"
                         }
                     }
                     val result = withContext(Dispatchers.Default) {
@@ -404,6 +407,7 @@ class MainActivity : ComponentActivity() {
                     logDebug("PROCESS", "Edit-only processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
                     editedBitmap = result.bitmap
+                    editedLookName = selectedLook
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
                     dispatch("onPhotoApplied", JSONObject()
                         .put("dataUrl", preview)
@@ -602,6 +606,39 @@ class MainActivity : ComponentActivity() {
                 dispatch(if (saved) "onSaved" else "onError",
                     if (saved) "{}" else JSONObject().put("message", "Couldn't save the photo.").toString())
                 dispatch("onBusy", JSONObject().put("busy", false).toString())
+            }
+        }
+
+        @JavascriptInterface fun getExportInfo(target: String = "edit") {
+            scope.launch {
+                val bitmap = if (target == "relight") relightBitmap ?: originalBitmap
+                    else editedBitmap ?: originalBitmap
+                if (bitmap == null || bitmap.isRecycled) return@launch
+                try {
+                    val sizeBytes = withContext(Dispatchers.IO) {
+                        val stream = ByteArrayOutputStream()
+                        stream.use {
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, it)
+                            it.size().toLong()
+                        }
+                    }
+                    val preset = when {
+                        target == "relight" && relightBitmap != null -> "AI Auto Relight"
+                        target != "relight" && editedBitmap != null -> editedLookName
+                        else -> "Original"
+                    }
+                    dispatch("onExportInfo", JSONObject()
+                        .put("lookName", preset)
+                        .put("fileType", "JPEG")
+                        .put("width", bitmap.width)
+                        .put("height", bitmap.height)
+                        .put("megapixels", bitmap.width.toDouble() * bitmap.height.toDouble() / 1_000_000.0)
+                        .put("sizeBytes", sizeBytes)
+                        .toString())
+                } catch (error: Exception) {
+                    logDebug("EXPORT_INFO_ERROR", "${error.javaClass.simpleName}: ${error.message}")
+                    dispatch("onError", JSONObject().put("message", "Couldn't calculate export details.").toString())
+                }
             }
         }
 
