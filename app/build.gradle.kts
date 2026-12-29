@@ -42,6 +42,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.exifinterface:exifinterface:1.4.0")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
