@@ -9,16 +9,18 @@ data class PhotoEditResult(
 
 /**
  * Conservative local photo pipeline.
- *
- * Preserve the original captured detail and avoid synthetic blur halos.
- * Camera-inspired rendering is limited to subtle color/tone adjustments;
- * it is not a sensor, lens, RAW, depth, or generative reconstruction.
+ * Avoids synthetic blur and forwards real processing-stage progress to the UI.
  */
 object LocalPhotoEditor {
-    fun edit(source: Bitmap, look: String, prompt: String = ""): PhotoEditResult {
+    fun edit(
+        source: Bitmap,
+        look: String,
+        prompt: String = "",
+        onProgress: (Float, String) -> Unit = { _, _ -> }
+    ): PhotoEditResult {
         // Do not run selfie segmentation automatically: uncertain masks can
         // create blurred edges, ghosting, and artificial shadows on real photos.
-        val result = ImageEnhancer.enhance(source, look, prompt)
+        val result = ImageEnhancer.enhance(source, look, prompt, onProgress)
         return PhotoEditResult(
             bitmap = result,
             personBokehApplied = false
