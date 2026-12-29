@@ -325,7 +325,7 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun clearRelightBase() {
             relightJob?.cancel()
-            relightJob = null
+            synchronized(relightRequestLock) { pendingRelightRequest = null; relightJob = null }
             relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
             relightBaseBitmap = null
             logDebug("RELIGHT", "Preset base cleared; apply a look before using Relight")
