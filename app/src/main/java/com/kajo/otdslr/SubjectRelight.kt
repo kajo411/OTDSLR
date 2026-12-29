@@ -639,15 +639,18 @@ object SubjectRelight {
                     val i01 = ly0 * lowWidth + lx1
                     val i10 = ly1 * lowWidth + lx0
                     val i11 = ly1 * lowWidth + lx1
-                    fun sample(channel: IntArray): Float {
-                        val a = channel[i00] * (1f - lfx) + channel[i01] * lfx
-                        val b = channel[i10] * (1f - lfx) + channel[i11] * lfx
-                        return a * (1f - lfy) + b * lfy
-                    }
-                    val weight = sample(matte).coerceAtLeast(1f)
-                    val blurR = (sample(red) * 255f / weight).coerceIn(0f, 255f)
-                    val blurG = (sample(green) * 255f / weight).coerceIn(0f, 255f)
-                    val blurB = (sample(blue) * 255f / weight).coerceIn(0f, 255f)
+                    val weightTop = matte[i00] * (1f - lfx) + matte[i01] * lfx
+                    val weightBottom = matte[i10] * (1f - lfx) + matte[i11] * lfx
+                    val weight = (weightTop * (1f - lfy) + weightBottom * lfy).coerceAtLeast(1f)
+                    val redTop = red[i00] * (1f - lfx) + red[i01] * lfx
+                    val redBottom = red[i10] * (1f - lfx) + red[i11] * lfx
+                    val greenTop = green[i00] * (1f - lfx) + green[i01] * lfx
+                    val greenBottom = green[i10] * (1f - lfx) + green[i11] * lfx
+                    val blueTop = blue[i00] * (1f - lfx) + blue[i01] * lfx
+                    val blueBottom = blue[i10] * (1f - lfx) + blue[i11] * lfx
+                    val blurR = ((redTop * (1f - lfy) + redBottom * lfy) * 255f / weight).coerceIn(0f, 255f)
+                    val blurG = ((greenTop * (1f - lfy) + greenBottom * lfy) * 255f / weight).coerceIn(0f, 255f)
+                    val blurB = ((blueTop * (1f - lfy) + blueBottom * lfy) * 255f / weight).coerceIn(0f, 255f)
                     val mix = backgroundWeight * maxMix
                     val pixel = row[x]
                     outputRow[x] = Color.argb(
