@@ -108,10 +108,18 @@ function App() {
   }, []);
 
   function native(method, ...args) {
-    const fn = window.OTDSLR && window.OTDSLR[method];
-    if (typeof fn !== "function") { log("BRIDGE_ERROR", "Missing native method " + method); notify("Photo service is not ready. Reopen the app."); return false; }
-    try { fn(...args); if (method !== "haptic" && window.OTDSLR.haptic) window.OTDSLR.haptic(); return true; }
-    catch (error) { log("BRIDGE_ERROR", method + ": " + (error && error.stack || error)); notify("Could not contact photo service"); return false; }
+    const bridge = window.OTDSLR;
+    if (!bridge || typeof bridge[method] !== "function") { log("BRIDGE_ERROR", "Missing native method " + method); notify("Photo service is not ready. Reopen the app."); return false; }
+    try {
+      // Keep the injected Android interface as the method receiver.
+      bridge[method](...args);
+      if (method !== "haptic" && typeof bridge.haptic === "function") bridge.haptic();
+      return true;
+    } catch (error) {
+      log("BRIDGE_ERROR", method + ": " + (error && error.stack || error));
+      notify("Could not contact photo service");
+      return false;
+    }
   }
 
   function choosePhoto() { log("PHOTO", "Choose photo pressed"); native("choosePhoto"); }
