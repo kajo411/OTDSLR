@@ -444,7 +444,6 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 val base = presetBaseBitmap
                 if (base == null || base.isRecycled) return@launch
-                dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
                     val result = withContext(Dispatchers.Default) { IntelligenceColor.apply(base, normalized) }
                     if (requestId != synchronized(this@MainActivity) { intelligenceColorRequestId }) {
