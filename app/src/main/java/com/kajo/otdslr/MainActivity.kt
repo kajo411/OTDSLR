@@ -311,11 +311,32 @@ private fun OtdslrEditor(
                         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = Gold, strokeWidth = 3.dp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("${(progress * 100).toInt().coerceIn(0, 100)}%",
+                                color = Gold, style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(12.dp))
+                            LinearProgressIndicator(
+                                progress = { progress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                color = Gold,
+                                trackColor = Color.White.copy(alpha = 0.22f)
+                            )
+                            Spacer(Modifier.height(14.dp))
                             Text(status, color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center)
+                            Spacer(Modifier.height(5.dp))
+                            Text(processingDetail, color = Color.White.copy(alpha = 0.78f),
                                 style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center)
+                            Spacer(Modifier.height(8.dp))
+                            Text("PROFILE  ·  ${appliedProfile}", color = Gold,
+                                style = MaterialTheme.typography.labelSmall,
                                 textAlign = TextAlign.Center)
                         }
                     }
@@ -325,7 +346,7 @@ private fun OtdslrEditor(
             Spacer(Modifier.height(18.dp))
             if (enhanced != null) {
                 Text(
-                    "LEICA LOOK APPLIED",
+                    "${appliedProfile} APPLIED",
                     color = Gold,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -334,7 +355,7 @@ private fun OtdslrEditor(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    (analysis?.scene ?: "Photo") + "  ·  Auto exposure  ·  Tone  ·  Color",
+                    (analysis?.scene ?: "Photo") + "  ·  Exposure  ·  White balance  ·  Tone curve  ·  Color",
                     color = Muted,
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
@@ -387,9 +408,13 @@ private fun OtdslrEditor(
                         val result = enhanced ?: return@Button
                         scope.launch {
                             isProcessing = true
-                            status = "Saving…"
+                            status = "Saving photo"
+                            progress = 0.96f
+                            processingDetail = "Writing full-quality JPEG to Pictures/OTDSLR"
                             try {
                                 status = if (savePhoto(result)) "Saved" else "Couldn't save"
+                                progress = if (status == "Saved") 1f else 0f
+                                processingDetail = if (status == "Saved") "Saved to Pictures/OTDSLR" else "Please try saving again"
                             } catch (_: Exception) {
                                 status = "Couldn't save"
                             } finally {
