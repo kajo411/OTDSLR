@@ -248,7 +248,6 @@ object ImageEnhancer {
         val previousLuma = FloatArray(width)
         val currentLuma = FloatArray(width)
         val nextLuma = FloatArray(width)
-        val outLuma = FloatArray(width)
 
         fun fillLuma(pixels: IntArray, values: FloatArray) {
             for (x in 0 until width) {
@@ -302,21 +301,16 @@ object ImageEnhancer {
                         (Color.blue(center) + channelDelta).roundToInt().coerceIn(0, 255)
                     )
                 } else center
-                outLuma[x] = lum
             }
 
             outRow[0] = current[0]
             outRow[width - 1] = current[width - 1]
-            outLuma[0] = currentLuma[0]
-            outLuma[width - 1] = currentLuma[width - 1]
             bitmap.setPixels(outRow, 0, width, 0, y, width, 1)
 
-            val oldPixels = previous
-            System.arraycopy(current, 0, oldPixels, 0, width)
+            System.arraycopy(current, 0, previous, 0, width)
             System.arraycopy(next, 0, current, 0, width)
             System.arraycopy(currentLuma, 0, previousLuma, 0, width)
             System.arraycopy(nextLuma, 0, currentLuma, 0, width)
-            System.arraycopy(outLuma, 0, nextLuma, 0, width)
         }
     }
 
