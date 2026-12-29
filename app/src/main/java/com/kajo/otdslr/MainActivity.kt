@@ -142,18 +142,18 @@ private fun OtdslrEditor(
     var showOriginal by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose a photo to begin") }
-    var showDeviceDiagnostics by remember { mutableStateOf(false) }
     var deviceScan by remember { mutableStateOf<DeviceScanResult?>(null) }
     var isScanningDevice by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(showDeviceDiagnostics) {
-        if (showDeviceDiagnostics && deviceScan == null) {
-            isScanningDevice = true
-            deviceScan = withContext(Dispatchers.IO) { DeviceAiScanner.scan(context) }
-            isScanningDevice = false
-        }
+    // Automatically inspect on-device AI and camera capabilities whenever the editor opens.
+    LaunchedEffect(Unit) {
+        isScanningDevice = true
+        deviceScan = runCatching {
+            withContext(Dispatchers.IO) { DeviceAiScanner.scan(context) }
+        }.getOrNull()
+        isScanningDevice = false
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -224,26 +224,41 @@ private fun OtdslrEditor(
             }
 
             Surface(
-                onClick = {
-                    deviceScan = null
-                    showDeviceDiagnostics = true
-                },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 color = Panel
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("DEVICE AI CHECK", color = Gold, fontWeight = FontWeight.Bold)
-                        Text("Scan Gemini Nano, camera APIs and hardware acceleration", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("DEVICE AI CHECK", color = Gold, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (isScanningDevice) "Checking local AI and camera capabilities…"
+                                else deviceScan?.deviceName ?: "Device scan could not complete",
+                                color = Muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (isScanningDevice) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Gold, strokeWidth = 2.dp)
+                        } else {
+                            Text(if (deviceScan != null) "SCANNED" else "SCAN FAILED", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Text("SCAN  ›", color = Gold, fontWeight = FontWeight.Bold)
+                    deviceScan?.let { scan ->
+                        Text("${scan.androidVersion} · ${scan.chipset} · ${scan.ramGb} GB RAM", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        scan.capabilities.forEach { capability ->
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                Text(capability.title, modifier = Modifier.weight(1f), color = Color(0xFFE2E0DC), style = MaterialTheme.typography.bodySmall)
+                                Text(capability.status, color = Gold, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
+                            }
+                        }
+                    }
                 }
             }
-
             Spacer(Modifier.height(22.dp))
 
             Box(
@@ -409,37 +424,6 @@ private fun OtdslrEditor(
             )
             Spacer(Modifier.height(8.dp))
         }
-    }
-    if (showDeviceDiagnostics) {
-        AlertDialog(
-            onDismissRequest = { showDeviceDiagnostics = false },
-            title = { Text("DEVICE AI DIAGNOSTICS") },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (isScanningDevice) {
-                        CircularProgressIndicator(color = Gold)
-                        Text("Checking on-device capabilities…")
-                    }
-                    deviceScan?.let { scan ->
-                        Text(scan.deviceName, fontWeight = FontWeight.Bold)
-                        Text("${scan.androidVersion} · ${scan.ramGb} GB RAM", color = Muted)
-                        Text("Chipset: ${scan.chipset}", color = Muted)
-                        scan.capabilities.forEach { capability ->
-                            HorizontalDivider(color = PanelRaised)
-                            Text(capability.title, color = Gold, fontWeight = FontWeight.SemiBold)
-                            Text(capability.status, fontWeight = FontWeight.Medium)
-                            Text(capability.detail, color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDeviceDiagnostics = false }) { Text("CLOSE") }
-            }
-        )
     }
 
 }
