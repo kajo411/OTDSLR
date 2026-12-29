@@ -759,14 +759,11 @@ private fun OtdslrEditor(
                                     contentPadding = PaddingValues(horizontal = 3.dp, vertical = 5.dp)
                                 ) {
                                     Text(
-                                        when (preset) {
-                                            "Soft Blur" -> "Soft"
-                                            "Hasselblad Blur" -> "Hasselblad"
-                                            else -> "Natural"
-                                        },
+                                        preset,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1,
-                                        style = MaterialTheme.typography.labelSmall
+                                        softWrap = false,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)
                                     )
                                 }
                             }
