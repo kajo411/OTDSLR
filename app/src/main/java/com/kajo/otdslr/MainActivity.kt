@@ -368,6 +368,11 @@ class MainActivity : ComponentActivity() {
                     editedBitmap = result.bitmap
                     relightBaseBitmap?.recycle()
                     relightBaseBitmap = result.bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                    scope.launch(Dispatchers.Default) {
+                        try { SubjectRelight.prepare(source); logDebug("RELIGHT", "Subject mask warmed for live preview") }
+                        catch (error: CancellationException) { throw error }
+                        catch (error: Exception) { logDebug("RELIGHT_WARMUP", "${error.javaClass.simpleName}: ${error.message}") }
+                    }
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
                     dispatch("onPhotoApplied", JSONObject()
                         .put("dataUrl", preview)
@@ -387,7 +392,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        @JavascriptInterface fun relightPhoto(strength: Float) {
+        @JavascriptInterface fun relightPhoto(strength: Float, previewOnly: Boolean) {
             relightJob?.cancel()
             relightJob = scope.launch {
                 val source = originalBitmap
@@ -400,14 +405,20 @@ class MainActivity : ComponentActivity() {
                 try {
                     logDebug("RELIGHT", "Dynamic relight requested; strength=$strength")
                     val result = withContext(Dispatchers.Default) {
-                        SubjectRelight.apply(source, base, strength)
+                        SubjectRelight.apply(source, base, strength, if (previewOnly) 800 else null)
                     }
                     if (result != null) {
-                        editedBitmap?.takeIf { it !== source && it !== base && it !== result && !it.isRecycled }?.recycle()
-                        editedBitmap = result
-                        val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result, 2048, 90) }
-                        dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
-                        logDebug("RELIGHT", "Dynamic relight completed at strength=$strength")
+                        val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result, if (previewOnly) 900 else 2048, if (previewOnly) 78 else 90) }
+                        if (previewOnly) {
+                            dispatch("onRelightPreview", JSONObject().put("dataUrl", preview).put("strength", strength).toString())
+                            logDebug("RELIGHT_PREVIEW", "Live frame rendered at strength=$strength; size=${result.width}x${result.height}")
+                            result.recycle()
+                        } else {
+                            editedBitmap?.takeIf { it !== source && it !== base && it !== result && !it.isRecycled }?.recycle()
+                            editedBitmap = result
+                            dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
+                            logDebug("RELIGHT", "Full-resolution relight committed at strength=$strength")
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     logDebug("RELIGHT", "Superseded by a newer slider value")
