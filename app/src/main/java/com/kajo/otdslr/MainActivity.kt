@@ -468,6 +468,7 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 val base = curveBaseBitmap
                 if (base == null || base.isRecycled) return@launch
+                dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
                     val result = withContext(Dispatchers.Default) { ColorCurve.apply(base, curveJson) }
                     if (requestId != synchronized(this@MainActivity) { curvePreviewRequestId }) {
@@ -482,6 +483,8 @@ class MainActivity : ComponentActivity() {
                 } catch (error: Exception) {
                     logDebug("COLOR_CURVE_ERROR", error.message ?: "Unknown error")
                     dispatch("onError", JSONObject().put("message", error.message ?: "Could not apply color curves.").toString())
+                } finally {
+                    dispatch("onBusy", JSONObject().put("busy", false).toString())
                 }
             }
         }
