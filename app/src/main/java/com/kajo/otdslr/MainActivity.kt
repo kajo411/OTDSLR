@@ -224,6 +224,16 @@ private fun GlassPanel(
     shape: Shape = RoundedCornerShape(22.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
+    val glassMotion = rememberInfiniteTransition(label = "glass-surface-motion")
+    val rimGlow by glassMotion.animateFloat(
+        initialValue = 0.035f,
+        targetValue = 0.105f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "glass-rim-glow"
+    )
     Box(
         modifier = modifier
             .clip(shape)
@@ -258,7 +268,7 @@ private fun GlassPanel(
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent)
+                                listOf(Color.White.copy(alpha = rimGlow), Color.Transparent)
                             )
                         )
                 )
@@ -291,7 +301,7 @@ private fun GlassTabs(
     val haptic = LocalHapticFeedback.current
     val animatedIndex by androidx.compose.animation.core.animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = tween(durationMillis = 430),
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 360f),
         label = "glass-tab-lens"
     )
     BoxWithConstraints(
@@ -327,6 +337,7 @@ private fun GlassTabs(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(CircleShape)
+                        .liquidTouch()
                         .clickable {
                             if (option != selected) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onSelected(option)
@@ -367,7 +378,7 @@ private fun GlassMainTabBar(selected: String, onSelected: (String) -> Unit, modi
             .border(1.dp, Color.White.copy(alpha = 0.46f), RoundedCornerShape(25.dp)))
         Row(Modifier.fillMaxSize()) {
             tabs.forEachIndexed { i, tab ->
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(25.dp)).clickable {
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(25.dp)).liquidTouch().clickable {
                     if (selected != tab) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onSelected(tab) }
                 }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(icons[i], color = Color.White.copy(alpha = if (selected == tab) 1f else 0.68f), fontSize = 21.sp)
@@ -543,7 +554,8 @@ private fun OtdslrEditor(
                 Modifier.fillMaxWidth().aspectRatio(0.96f)
                     .clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.035f))
                     .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.06f), GlassTint.copy(alpha = 0.20f))), RoundedCornerShape(24.dp))
-                    .clickable(enabled = original != null) {
+                    .liquidTouch()
+                    .clickable(enabled = original != null)
                         zoom = 1f
                         panX = 0f
                         panY = 0f
