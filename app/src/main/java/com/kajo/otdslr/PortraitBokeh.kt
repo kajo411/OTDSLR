@@ -51,7 +51,7 @@ object PortraitBokeh {
                 val bgY = (y.toFloat() * smallHeight / height).toInt().coerceIn(0, smallHeight - 1)
                 for (x in 0 until width) {
                     val maskX = (x.toLong() * maskWidth / width).toInt().coerceIn(0, maskWidth - 1)
-                    val raw = confidence.get(maskY * maskWidth + maskX).coerceIn(0f, 1f)
+                    val raw = (confidence.get(maskY * maskWidth + maskX).toInt() and 0xff) / 255f
                     // Soft transition preserves antialiased hair and clothing boundaries.
                     val t = ((raw - 0.22f) / 0.56f).coerceIn(0f, 1f)
                     val foreground = t * t * (3f - 2f * t)
