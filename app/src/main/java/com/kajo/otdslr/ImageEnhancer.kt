@@ -265,8 +265,8 @@ object ImageEnhancer {
                 onProgress(0.52f + fraction * 0.43f, profileStage)
             }
         }
-        onProgress(0.96f, "Restoring fine detail and edge clarity")
-        applyDetailPass(output, portrait)
+        // Skip the extra full-resolution sharpening pass. It doubled pixel
+        // traversal time on large phone photos and could exaggerate halos.
         onProgress(0.99f, "Finalizing image")
         return output
     }
