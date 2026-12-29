@@ -152,6 +152,8 @@ private fun OtdslrEditor(
     var analysis by remember { mutableStateOf<SceneDecision?>(null) }
     var sliderPosition by remember { mutableFloatStateOf(0.5f) }
     var isProcessing by remember { mutableStateOf(false) }
+    var hasMainApplied by remember { mutableStateOf(false) }
+    var hasBwApplied by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose A Photo To Begin") }
     var progress by remember { mutableFloatStateOf(0f) }
     var processingDetail by remember { mutableStateOf("") }
@@ -200,6 +202,7 @@ private fun OtdslrEditor(
             }
         }
         enhanced = result.bitmap
+        if (forceMonochrome) hasBwApplied = true else hasMainApplied = true
         sliderPosition = 0.5f
         progress = 1f
         status = "Done"
@@ -217,6 +220,8 @@ private fun OtdslrEditor(
                 original = bitmap
                 enhanced = null
                 analysis = null
+                hasMainApplied = false
+                hasBwApplied = false
                 sliderPosition = 0.5f
                 zoom = 1f; panX = 0f; panY = 0f
                 if (bitmap == null) {
@@ -405,24 +410,30 @@ private fun OtdslrEditor(
                         }
                     }
                 },
-                enabled = !isProcessing,
+                enabled = !isProcessing && original != null && !hasMainApplied,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (hasMainApplied) PanelRaised else Gold,
+                    contentColor = if (hasMainApplied) Muted else Ink,
+                    disabledContainerColor = PanelRaised,
+                    disabledContentColor = Muted
+                )
             ) {
                 Text(when {
                     isProcessing -> "Processing…"
                     original == null -> "Choose Photo"
+                    hasMainApplied -> "Applied"
                     else -> "Apply"
                 }, fontWeight = FontWeight.Bold)
             }
 
             if (enhanced != null) {
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(
+                TextButton(
                     onClick = {
-                        val source = original ?: return@OutlinedButton
-                        if (!isProcessing) scope.launch {
+                        val source = original ?: return@TextButton
+                        if (!isProcessing && !hasBwApplied) scope.launch {
                             isProcessing = true
                             progress = 0f
                             status = "Applying Monochrome"
@@ -432,11 +443,20 @@ private fun OtdslrEditor(
                             finally { isProcessing = false }
                         }
                     },
-                    enabled = !isProcessing,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
-                ) { Text("Leica Signature Bw", fontWeight = FontWeight.Bold) }
+                    enabled = !isProcessing && !hasBwApplied,
+                    modifier = Modifier.height(36.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = Gold,
+                        disabledContentColor = Muted
+                    )
+                ) {
+                    Text(
+                        if (hasBwApplied) "Applied" else "Leica Signature Bw",
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
