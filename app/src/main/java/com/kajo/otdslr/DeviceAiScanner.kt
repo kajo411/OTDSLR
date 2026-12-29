@@ -58,7 +58,7 @@ object DeviceAiScanner {
             FeatureStatus.DOWNLOADING ->
                 "Android AICore is currently preparing the Gemini Nano model."
             FeatureStatus.UNAVAILABLE ->
-                "AICore reports that this feature is unavailable right now. Device/model support or AICore configuration may not be ready. OTDSLR does not apply a bootloader check."
+                "AICore reports that this feature is unavailable right now. Device/model support or AICore configuration may not be ready."
             else -> {
                 val error = nanoStatusResult.exceptionOrNull()
                 "The official ML Kit status API failed: ${error?.message ?: error?.javaClass?.simpleName ?: "unknown error"}. Other local camera and hardware checks continue independently."
