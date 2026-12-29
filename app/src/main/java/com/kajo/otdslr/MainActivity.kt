@@ -16,6 +16,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -29,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -153,12 +157,21 @@ private fun OtdslrEditor(
     var processingDetail by remember { mutableStateOf("") }
     var appliedProfile by remember { mutableStateOf("LEICA AUTO") }
     val scope = rememberCoroutineScope()
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var panX by remember { mutableFloatStateOf(0f) }
+    var panY by remember { mutableFloatStateOf(0f) }
+    val zoomState = rememberTransformableState { zoomChange, panChange, _ ->
+        zoom = (zoom * zoomChange).coerceIn(1f, 5f)
+        panX += panChange.x
+        panY += panChange.y
+    }
 
-    suspend fun processPhoto(bitmap: Bitmap) {
+    suspend fun processPhoto(bitmap: Bitmap, forceMonochrome: Boolean = false) {
         progress = 0.04f
         status = "Analyzing photo"
         processingDetail = "Detecting portrait, lighting and scene"
-        val decision = PhotoSceneAnalyzer.analyze(bitmap)
+        val analyzed = PhotoSceneAnalyzer.analyze(bitmap)
+        val decision = if (forceMonochrome) analyzed.copy(look = "LEICA_MONOCHROM", reason = "Monochrome rendering requested manually.") else analyzed
         analysis = decision
         appliedProfile = when (decision.look) {
             "LEICA_PORTRAIT" -> "LEICA PORTRAIT"
@@ -205,6 +218,7 @@ private fun OtdslrEditor(
                 enhanced = null
                 analysis = null
                 sliderPosition = 0.5f
+                zoom = 1f; panX = 0f; panY = 0f
                 if (bitmap == null) {
                     status = "Couldn't open this photo. Try another file."
                 } else {
@@ -244,7 +258,13 @@ private fun OtdslrEditor(
                 val result = enhanced
                 if (source != null && result != null) {
                     BoxWithConstraints(
-                        Modifier.fillMaxSize().pointerInput(source, result) {
+                        Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = zoom; scaleY = zoom
+                                translationX = panX; translationY = panY
+                            }
+                            .transformable(zoomState)
+                            .pointerInput(source, result) {
                             detectDragGestures { change, _ ->
                                 sliderPosition = (change.position.x / size.width).coerceIn(0f, 1f)
                             }
@@ -305,7 +325,9 @@ private fun OtdslrEditor(
                     Image(
                         bitmap = source.asImageBitmap(),
                         contentDescription = "Original photo",
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = panX; translationY = panY }
+                            .transformable(zoomState),
                         contentScale = ContentScale.Fit
                     )
                 } else {
@@ -315,40 +337,24 @@ private fun OtdslrEditor(
                         Text("＋", color = Muted, style = MaterialTheme.typography.headlineMedium)
                     }
                 }
-                if (isProcessing) {
-                    Box(
-                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("${(progress * 100).toInt().coerceIn(0, 100)}%",
-                                color = Gold, style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(12.dp))
-                            LinearProgressIndicator(
-                                progress = { progress.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                color = Gold,
-                                trackColor = Color.White.copy(alpha = 0.22f)
-                            )
-                            Spacer(Modifier.height(14.dp))
-                            Text(status, color = Color.White,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center)
-                            Spacer(Modifier.height(5.dp))
-                            Text(processingDetail, color = Color.White.copy(alpha = 0.78f),
-                                style = MaterialTheme.typography.bodySmall,
-                                textAlign = TextAlign.Center)
-                            Spacer(Modifier.height(8.dp))
-                            Text("PROFILE  ·  ${appliedProfile}", color = Gold,
-                                style = MaterialTheme.typography.labelSmall,
-                                textAlign = TextAlign.Center)
-                        }
+            }
+
+            if (isProcessing) {
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(status, color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text("${(progress * 100).toInt().coerceIn(0, 100)}%", color = Gold, style = MaterialTheme.typography.labelMedium)
                     }
+                    Spacer(Modifier.height(7.dp))
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        color = Gold, trackColor = Color.White.copy(alpha = 0.18f)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(processingDetail, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                    Text("PROFILE · $appliedProfile", color = Gold, style = MaterialTheme.typography.labelSmall)
                 }
             }
 
@@ -383,6 +389,7 @@ private fun OtdslrEditor(
                         picker.launch("image/*")
                     } else {
                         sliderPosition = 0.5f
+                        zoom = 1f; panX = 0f; panY = 0f
                         scope.launch {
                             isProcessing = true
                             progress = 0f
@@ -406,12 +413,31 @@ private fun OtdslrEditor(
                 Text(when {
                     isProcessing -> "PROCESSING…"
                     original == null -> "CHOOSE PHOTO"
-                    else -> "AUTO EDIT"
+                    else -> "APPLY"
                 }, fontWeight = FontWeight.Bold)
             }
 
             if (enhanced != null) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        val source = original ?: return@OutlinedButton
+                        if (!isProcessing) scope.launch {
+                            isProcessing = true
+                            progress = 0f
+                            status = "Applying monochrome"
+                            processingDetail = "Converting luminance to black and white"
+                            try { processPhoto(source, forceMonochrome = true) }
+                            catch (error: Exception) { status = error.message ?: "Monochrome conversion failed" }
+                            finally { isProcessing = false }
+                        }
+                    },
+                    enabled = !isProcessing,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
+                ) { Text("MONOCHROME", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
                         val result = enhanced ?: return@Button
