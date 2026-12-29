@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /** Cloud image editor. Credentials are injected at build time, never hard-coded. */
 object CloudAiEditor {
-    private const val MAX_REQUEST_IMAGE_BYTES = 3_300_000
+    private const val MAX_REQUEST_IMAGE_BYTES = 2_800_000
 
     fun edit(source: Bitmap, prompt: String): Bitmap {
         val endpoint = BuildConfig.API_BASE_URL.trim()
