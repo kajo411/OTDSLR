@@ -21,6 +21,12 @@ object ImageEnhancer {
         val blueGain: Float
     )
 
+    private data class LocalLumaMap(
+        val width: Int,
+        val height: Int,
+        val values: FloatArray
+    )
+
     fun enhance(
         source: Bitmap,
         look: String,
@@ -81,7 +87,17 @@ object ImageEnhancer {
         val greenLut = buildToneLut(stats.greenGain * exposureGain, contrast, shadowLift, highlightRollOff)
         val blueLut = buildToneLut(stats.blueGain * exposureGain, contrast, shadowLift, highlightRollOff)
 
-        onProgress(0.48f, "Building tone curve and highlight protection")
+        onProgress(0.43f, "Mapping local light and lamp glow")
+        // A low-resolution, blurred luminance map identifies broad bright veils
+        // around lamps. It is used only to reduce excess light, never to sharpen.
+        val localLuma = buildLocalLumaMap(source)
+        val flareStrength = when {
+            night -> 0.25f
+            landscape -> 0.18f
+            portrait -> 0.16f
+            else -> 0.19f
+        }
+        onProgress(0.49f, "Building highlight recovery and tone curve")
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val row = IntArray(source.width)
         val profileStage = when (profile) {
@@ -110,14 +126,35 @@ object ImageEnhancer {
                 r = (r + warmth * 255f).roundToInt().coerceIn(0, 255)
                 b = (b - warmth * 150f).roundToInt().coerceIn(0, 255)
 
-                // Compress only the upper tonal range to tame bright lamps and glare.
-                // This can recover tone only where the source still contains pixel detail;
-                // already-clipped white pixels cannot be reconstructed.
-                val brightLuma = (54 * r + 183 * g + 19 * b + 128) shr 8
-                if (brightLuma > 188) {
-                    val t = ((brightLuma - 188f) / 67f).coerceIn(0f, 1f)
-                    val compressed = brightLuma - (t * t * 30f)
-                    val scale = (compressed / brightLuma.coerceAtLeast(1)).coerceIn(0.78f, 1f)
+                // Lightroom-inspired highlight recovery: a smooth shoulder starts
+                // before white clipping and compresses the brightest tones gradually.
+                // RGB is scaled together so the lamp's remaining color is preserved.
+                var brightLuma = (54 * r + 183 * g + 19 * b + 128) shr 8
+                if (brightLuma > 172) {
+                    val t = ((brightLuma - 172f) / 83f).coerceIn(0f, 1f)
+                    val shoulder = t * t * (3f - 2f * t)
+                    val reduction = shoulder * if (night) 39f else 34f
+                    val compressed = (brightLuma - reduction).coerceAtLeast(1f)
+                    val scale = (compressed / brightLuma.coerceAtLeast(1)).coerceIn(0.76f, 1f)
+                    r = (r * scale).roundToInt().coerceIn(0, 255)
+                    g = (g * scale).roundToInt().coerceIn(0, 255)
+                    b = (b * scale).roundToInt().coerceIn(0, 255)
+                    brightLuma = (54 * r + 183 * g + 19 * b + 128) shr 8
+                }
+
+                // Reduce localized light veiling around intense sources. The
+                // low-frequency map avoids reacting to individual noisy pixels;
+                // no detail is invented and no edge sharpening is applied.
+                val mapX = (x * localLuma.width / source.width).coerceIn(0, localLuma.width - 1)
+                val mapY = (y * localLuma.height / source.height).coerceIn(0, localLuma.height - 1)
+                val localAverage = localLuma.values[mapY * localLuma.width + mapX]
+                val sourceLuma = (54 * Color.red(pixel) + 183 * Color.green(pixel) +
+                    19 * Color.blue(pixel)) / (256f * 255f)
+                val localExcess = (sourceLuma - localAverage - 0.055f).coerceIn(0f, 0.38f)
+                val highlightGate = ((sourceLuma - 0.48f) / 0.42f).coerceIn(0f, 1f)
+                val veilAmount = (localExcess / 0.30f) * highlightGate * flareStrength
+                if (veilAmount > 0.002f && brightLuma > 1) {
+                    val scale = (1f - veilAmount).coerceIn(0.78f, 1f)
                     r = (r * scale).roundToInt().coerceIn(0, 255)
                     g = (g * scale).roundToInt().coerceIn(0, 255)
                     b = (b * scale).roundToInt().coerceIn(0, 255)
@@ -148,6 +185,53 @@ object ImageEnhancer {
         }
         onProgress(0.98f, "Finalizing image")
         return output
+    }
+
+    private fun buildLocalLumaMap(bitmap: Bitmap): LocalLumaMap {
+        val maxSide = 512
+        val scale = min(1f, maxSide.toFloat() / max(bitmap.width, bitmap.height))
+        val width = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
+        val small = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        val values = FloatArray(width * height)
+        val row = IntArray(width)
+        for (y in 0 until height) {
+            small.getPixels(row, 0, width, 0, y, width, 1)
+            for (x in 0 until width) {
+                val p = row[x]
+                values[y * width + x] =
+                    (54 * Color.red(p) + 183 * Color.green(p) + 19 * Color.blue(p)) / (256f * 255f)
+            }
+        }
+        if (small !== bitmap) small.recycle()
+
+        // Two modest box-blur passes approximate a soft local-light field.
+        // This deliberately removes pixel-scale variation from the detector,
+        // so sensor/JPEG noise is not mistaken for a flare structure.
+        val radius = (max(width, height) / 64).coerceIn(3, 9)
+        val horizontal = FloatArray(values.size)
+        val blurred = FloatArray(values.size)
+        for (y in 0 until height) {
+            var sum = 0f
+            for (x in -radius..radius) sum += values[y * width + x.coerceIn(0, width - 1)]
+            for (x in 0 until width) {
+                horizontal[y * width + x] = sum / (radius * 2 + 1)
+                val removeX = (x - radius).coerceIn(0, width - 1)
+                val addX = (x + radius + 1).coerceIn(0, width - 1)
+                sum += values[y * width + addX] - values[y * width + removeX]
+            }
+        }
+        for (x in 0 until width) {
+            var sum = 0f
+            for (y in -radius..radius) sum += horizontal[y.coerceIn(0, height - 1) * width + x]
+            for (y in 0 until height) {
+                blurred[y * width + x] = sum / (radius * 2 + 1)
+                val removeY = (y - radius).coerceIn(0, height - 1)
+                val addY = (y + radius + 1).coerceIn(0, height - 1)
+                sum += horizontal[addY * width + x] - horizontal[removeY * width + x]
+            }
+        }
+        return LocalLumaMap(width, height, blurred)
     }
 
     private fun isLikelySkin(r: Int, g: Int, b: Int): Boolean {
