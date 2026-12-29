@@ -141,7 +141,7 @@ function ColorCurveEditor({ curves, onChange, onCommit, disabled }) {
         onPointerMove={event=>{if(event.buttons===1)movePoint(event,i);}}
         onPointerUp={event=>{event.stopPropagation();onCommit();}}/>)}
     </svg>
-    <div className="curve-footer"><span>{names[channel]} CHANNEL</span><AppButton className="curve-reset" disabled={disabled} onClick={()=>{onChange({...curves,[channel]:[0,25,50,75,100]});onCommit();}}>Reset {names[channel]}</AppButton></div>
+    <div className="curve-footer"><span>{names[channel]} CHANNEL</span><AppButton className="curve-reset" disabled={disabled} onClick={()=>{const next={...curves,[channel]:[0,25,50,75,100]};onChange(next);onCommit(next);}}>Reset {names[channel]}</AppButton></div>
   </section>;
 }
 
@@ -190,7 +190,7 @@ function LivePreviewImage({ src }) {
 
 function App() {
   const [tab, setTab] = useState("Edit");
-  const [look, setLook] = useState(() => { try { return localStorage.getItem("otdslr.selectedLook") || "Auto"; } catch (_) { return "Auto"; } });
+  const [look, setLook] = useState(() => { try { const saved = localStorage.getItem("otdslr.selectedLook") || "Auto"; return saved.startsWith("HASSELBLAD_") || saved.startsWith("NIKON_Z9_") || saved === "AI_HASSELBLAD" || saved === "AI_NIKON_Z9" ? "Auto" : saved; } catch (_) { return "Auto"; } });
   const [inspectedLook, setInspectedLook] = useState("Auto");
   const [original, setOriginal] = useState("");
   const [editResult, setEditResult] = useState("");
@@ -410,9 +410,9 @@ function App() {
     });
   }
   function changeColorCurves(next) { setColorCurves(next); queueCurvePreview(next); }
-  function commitColorCurves() {
+  function commitColorCurves(next = colorCurves) {
     if (curveFrame.current !== null) { cancelAnimationFrame(curveFrame.current); curveFrame.current = null; }
-    if (hasPhoto && editResult && !busy) native("applyColorCurve", JSON.stringify(colorCurves));
+    if (hasPhoto && editResult && !busy) native("applyColorCurve", JSON.stringify(next));
   }
   function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed for " + resultMode); native("savePhoto", resultMode === "Relight" ? "relight" : "edit"); } }
   function queueRelightPreview(value = relightValue.current, previewOnly = true) {
@@ -471,7 +471,7 @@ function App() {
     setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
     setDebugOpen(true);
   }
-  function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setEditResult(""); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
+  function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setColorCurves(identityCurve); setCurvePreview(""); setEditResult(""); setRelightResult(""); setResultMode("Edit"); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
   function selectLook(value) { cancelRelightPreview(); setLook(value); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0;  setEditResult(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
