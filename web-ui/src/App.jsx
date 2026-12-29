@@ -364,7 +364,7 @@ function App() {
         <div className="feature-list">
           <div className="feature-row"><span className="feature-icon"><Icon name="sparkle"/></span><span><b>One-tap photo processing</b><small>Apply a camera-inspired look to your photo.</small></span></div>
           <div className="feature-row"><span className="feature-icon"><Icon name="photo"/></span><span><b>Gallery app picker</b><small>Choose images from gallery apps available on your device.</small></span></div>
-          <div className="feature-row"><span className="feature-icon">◈</span><span><b>9 camera looks</b><small>Auto, Natural, Portrait, Night, Landscape, Mono, CCD, Flash and Y2K.</small></span></div>
+          <div className="feature-row"><span className="feature-icon">◈</span><span><b>10 camera look families</b><small>Auto, Natural, Portrait, Night, Landscape, Mono, CCD, Flash, Y2K and Hasselblad with four selectable types.</small></span></div>
           <div className="feature-row"><span className="feature-icon">⌕</span><span><b>Photo preview controls</b><small>Pinch to zoom, double-tap to zoom and compare original with edited.</small></span></div>
           <div className="feature-row"><span className="feature-icon"><Icon name="save"/></span><span><b>Save your result</b><small>Export JPEG images to Pictures / OTDSLR. Your original stays untouched.</small></span></div>
           <div className="feature-row"><span className="feature-icon">⌁</span><span><b>Touch feedback</b><small>Native Android haptics on supported controls.</small></span></div>
