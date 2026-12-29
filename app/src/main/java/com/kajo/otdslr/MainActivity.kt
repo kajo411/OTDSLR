@@ -9,9 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.webkit.WebViewAssetLoader
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -61,7 +58,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,8 +79,8 @@ private val Muted = Color(0xFF9B9DA3)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        window.statusBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = android.graphics.Color.BLACK
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent { OtdslrEditor(::decodePhoto, ::savePhoto) }
     }
@@ -422,70 +418,7 @@ private fun OtdslrEditor(
     var digicamMode by remember { mutableStateOf(false) }
     var digicamStyle by remember { mutableStateOf("CCD") }
     var selectedMainTab by remember { mutableStateOf("Edit") }
-    var showLiquidIntro by remember { mutableStateOf(true) }
-    LaunchedEffect(showLiquidIntro) {
-        if (showLiquidIntro) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { context ->
-                    val assetLoader = WebViewAssetLoader.Builder()
-                        .addPathHandler(
-                            "/assets/",
-                            WebViewAssetLoader.AssetsPathHandler(context)
-                        )
-                        .build()
-                    WebView(context).apply {
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-                        isVerticalScrollBarEnabled = false
-                        isHorizontalScrollBarEnabled = false
-                        isFocusable = false
-                        isClickable = false
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = false
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        val introWebView = this
-                        addJavascriptInterface(object {
-                            @android.webkit.JavascriptInterface
-                            fun finishIntro() {
-                                introWebView.post { showLiquidIntro = false }
-                            }
-                        }, "AndroidIntro")
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldInterceptRequest(
-                                view: WebView?,
-                                request: android.webkit.WebResourceRequest?
-                            ): android.webkit.WebResourceResponse? {
-                                return request?.url?.let { assetLoader.shouldInterceptRequest(it) }
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                view?.evaluateJavascript(
-                                    "window.startLiquidIntro && window.startLiquidIntro()",
-                                    null
-                                )
-                            }
-
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: android.webkit.WebResourceRequest?,
-                                error: android.webkit.WebResourceError?
-                            ) {
-                                super.onReceivedError(view, request, error)
-                                if (request?.isForMainFrame == true) {
-                                    introWebView.post { showLiquidIntro = false }
-                                }
-                            }
-                        }
-                        loadUrl("https://appassets.androidplatform.net/assets/liquid-intro/index.html")
-                    }
-                },
-                update = {}
-            )
-        }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (showPreview && original != null) {
             Dialog(onDismissRequest = {
                 showPreview = false
@@ -536,5 +469,4 @@ private fun OtdslrEditor(
             }
         }
     }
-}
 }
