@@ -26,6 +26,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: "Invalid image edit request" });
   }
 
+  // Enforce a shared 20-generation daily cap before contacting the image provider.
+  // The counter is stored in Redis so it is consistent across Vercel serverless instances.
+  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!redisUrl || !redisToken) {
+    return res.status(503).json({ error: "Daily usage protection is not configured" });
+  }
+
+  const dayKey = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const counterKey = "otdslr:daily-generations:" + dayKey;
+  try {
+    const incrementResponse = await fetch(redisUrl.replace(/\\/$/, "") + "/incr/" + encodeURIComponent(counterKey), {
+      method: "POST",
+      headers: { Authorization: "Bearer " + redisToken },
+    });
+    if (!incrementResponse.ok) throw new Error("Daily quota store unavailable");
+    const incrementPayload = await incrementResponse.json();
+    const used = Number(incrementPayload?.result);
+    if (!Number.isSafeInteger(used) || used < 1) throw new Error("Invalid daily quota response");
+
+    if (used === 1) {
+      const expiryResponse = await fetch(redisUrl.replace(/\\/$/, "") + "/expire/" + encodeURIComponent(counterKey) + "/172800", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + redisToken },
+      });
+      if (!expiryResponse.ok) throw new Error("Unable to set daily quota expiry");
+    }
+
+    if (used > 20) {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+      }).formatToParts(now);
+      const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "0";
+      const nextMidnightUtc = Date.UTC(Number(part("year")), Number(part("month")) - 1, Number(part("day")) + 1) - 7 * 60 * 60 * 1000;
+      return res.status(429).json({
+        error: "Daily photo limit reached (20/20). Try again after midnight Jakarta time.",
+        code: "DAILY_LIMIT_REACHED",
+        limit: 20,
+        remaining: 0,
+        resetAt: new Date(nextMidnightUtc).toISOString(),
+      });
+    }
+  } catch {
+    // Fail closed: if the shared counter is unavailable, do not risk unmetered AI usage.
+    return res.status(503).json({ error: "Daily usage protection is temporarily unavailable. Please try again later." });
+  }
+
   try {
     const googleResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
       method: "POST",
