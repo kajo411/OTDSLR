@@ -124,3 +124,25 @@
 .relight-locked{opacity:.62}
 .relight-locked .relight-slider{pointer-events:none}
 @media(max-width:370px){.relight-analysis-card{align-items:stretch;flex-direction:column}.analysis-button{width:100%}}
+
+/* Relight: draggable light-source control and photographic shaping sliders */
+.relight-preview{touch-action:pan-y;cursor:crosshair;}
+.light-position-marker{position:absolute;z-index:5;width:42px;height:42px;margin:-21px 0 0 -21px;border:1px solid #fff9;border-radius:50%;display:grid;place-items:center;pointer-events:none;background:#f5e7c51c;box-shadow:0 0 0 7px #ffffff12,0 0 24px #fff7;backdrop-filter:blur(8px);}
+.light-position-marker:before,.light-position-marker:after{content:"";position:absolute;background:#fff9;}
+.light-position-marker:before{width:1px;height:58px;}
+.light-position-marker:after{height:1px;width:58px;}
+.light-position-marker i{width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 12px #fff;}
+.light-position-marker span{position:absolute;top:46px;padding:3px 6px;border-radius:8px;background:#080908b8;color:#f2eee4;font-size:6px;letter-spacing:1.2px;}
+.advanced-light-card{display:flex;flex-direction:column;gap:13px;}
+.advanced-title{display:flex;align-items:center;justify-content:space-between;}
+.advanced-title h2{margin:0;font-size:15px;font-weight:580;}
+.advanced-title .eyebrow{margin-bottom:5px;}
+.advanced-title>span{font-size:7px;letter-spacing:1.4px;color:#b9c8a9;padding:6px 8px;border:1px solid #a9c99a33;border-radius:20px;background:#a9c99a0d;}
+.advanced-control{display:flex;flex-direction:column;gap:6px;}
+.advanced-control>span{display:flex;justify-content:space-between;align-items:center;color:#d9d5cb;font-size:9px;}
+.advanced-control output{color:#aaa69a;font-variant-numeric:tabular-nums;}
+.advanced-control input{width:100%;height:22px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;touch-action:pan-x;}
+.advanced-control input::-webkit-slider-runnable-track{height:3px;border-radius:8px;background:linear-gradient(90deg,#57564e,#c7c0b1);}
+.advanced-control input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:15px;height:15px;margin-top:-6px;border:1px solid #fff9;border-radius:50%;background:#dcd6c9;box-shadow:0 2px 8px #000b;}
+.advanced-control input::-moz-range-track{height:3px;border-radius:8px;background:#aaa496;}
+.advanced-control input::-moz-range-thumb{width:14px;height:14px;border:1px solid #fff9;border-radius:50%;background:#dcd6c9;}

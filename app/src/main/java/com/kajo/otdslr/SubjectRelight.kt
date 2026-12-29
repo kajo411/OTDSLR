@@ -154,8 +154,13 @@ object SubjectRelight {
         }
     }
 
-    suspend fun apply(source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null): Bitmap? {
+    suspend fun apply(source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null, lightX: Float = 0.5f, lightY: Float = 0.43f, softness: Float = 0.58f, falloff: Float = 0.54f, ambientBalance: Float = 0.35f): Bitmap? {
         val amount = strength.coerceIn(0f, 1f)
+        val lightCenterX = lightX.coerceIn(0.05f, 0.95f)
+        val lightCenterY = lightY.coerceIn(0.07f, 0.93f)
+        val softnessValue = softness.coerceIn(0f, 1f)
+        val falloffValue = falloff.coerceIn(0f, 1f)
+        val ambientValue = ambientBalance.coerceIn(0f, 1f)
         val scale = if (maxSide != null) minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height)) else 1f
         val working = if (scale < 1f) Bitmap.createScaledBitmap(
             source,
@@ -217,8 +222,8 @@ object SubjectRelight {
             sceneX0[x] = gx0
             sceneX1[x] = (gx0 + 1).coerceAtMost(scene.gridWidth - 1)
             sceneTx[x] = (gx - gx0).coerceIn(0f, 1f)
-            val dx = (nx - subjectX) / 0.62f
-            radialX[x] = exp(-1.05f * dx * dx)
+            val dx = (nx - lightCenterX) / (0.24f + softnessValue * 0.58f)
+            radialX[x] = exp(-(0.48f + falloffValue * 2.15f) * dx * dx)
             if (mask != null) {
                 val mx = nx * (maskWidth - 1)
                 val mx0 = floor(mx).toInt().coerceIn(0, maskWidth - 1)
@@ -251,8 +256,8 @@ object SubjectRelight {
             sceneY0[y] = gy0
             sceneY1[y] = (gy0 + 1).coerceAtMost(scene.gridHeight - 1)
             sceneTy[y] = (gy - gy0).coerceIn(0f, 1f)
-            val dy = (ny - subjectY) / 0.82f
-            radialY[y] = exp(-1.05f * dy * dy)
+            val dy = (ny - lightCenterY) / (0.30f + softnessValue * 0.64f)
+            radialY[y] = exp(-(0.48f + falloffValue * 2.15f) * dy * dy)
         }
 
         // Batched Bitmap access reduces JNI crossings and row overhead.
@@ -309,8 +314,8 @@ object SubjectRelight {
                     val localAmbient = gridTop * (1f - ty) + gridBottom * ty
                     val backlightGap = (scene.backgroundLuma - scene.subjectLuma).coerceIn(0f, 0.75f)
                     val backlightBoost = 1f + backlightGap * 0.65f
-                    val sceneFill = (0.30f + (0.52f - localAmbient).coerceIn(-0.18f, 0.42f) * 0.48f)
-                        .coerceIn(0.20f, 0.55f) * backlightBoost
+                    val sceneFill = ((0.30f + (0.52f - localAmbient).coerceIn(-0.18f, 0.42f) * 0.48f)
+                        .coerceIn(0.20f, 0.55f) * (1f - ambientValue * 0.42f) + ambientValue * 0.18f) * backlightBoost
                     val radial = (radialX[x] * radialYValue).coerceIn(0f, 1f)
                     val flashField = if (mask != null) {
                         (0.035f + 0.965f * person + 0.08f * radial * (1f - person)).coerceIn(0f, 1f)

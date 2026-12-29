@@ -78,6 +78,10 @@ function App() {
   const [relight, setRelight] = useState(0);
   const [relightAnalyzed, setRelightAnalyzed] = useState(false);
   const [relightAnalyzing, setRelightAnalyzing] = useState(false);
+  const [lightPoint, setLightPoint] = useState({ x: 50, y: 43 });
+  const [softness, setSoftness] = useState(58);
+  const [falloff, setFalloff] = useState(54);
+  const [ambient, setAmbient] = useState(35);
   const timer = useRef(null);
   const touch = useRef(null);
   const pageSwipe = useRef(null);
@@ -210,6 +214,15 @@ function App() {
     log("PROCESS", "Apply pressed; look=" + look); native("applyPhoto", look);
   }
   function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed"); native("savePhoto"); } }
+  function queueRelightPreview(value = relightValue.current, previewOnly = true) {
+    relightValue.current = value;
+    relightPendingValue.current = value;
+    if (relightFrame.current !== null) return;
+    relightFrame.current = requestAnimationFrame(() => {
+      relightFrame.current = null;
+      if (hasPhoto && !busy) native("relightPhoto", relightPendingValue.current / 100, previewOnly, lightPoint.x / 100, lightPoint.y / 100, softness / 100, falloff / 100, ambient / 100);
+    });
+  }
   function handleRelightChange(event) {
     if (!hasPhoto || busy) return;
     const value = Number(event.target.value);
@@ -220,25 +233,38 @@ function App() {
       relightHapticValue.current = value;
       pulseHaptic();
     }
-    if (relightFrame.current !== null) return;
-    const pump = () => {
-      relightFrame.current = null;
-      if (hasPhoto && !busy) {
-        // Dispatch once per display frame. Native coalesces requests to the newest value.
-        native("relightPhoto", relightPendingValue.current / 100, true);
-        relightLastSentAt.current = performance.now();
-      }
-    };
-    relightFrame.current = requestAnimationFrame(pump);
+    queueRelightPreview(value, true);
   }
   function finishRelightChange() {
     if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current);
     relightFrame.current = null;
-    if (hasPhoto && !busy) native("relightPhoto", relightValue.current / 100, false);
+    if (hasPhoto && !busy) native("relightPhoto", relightValue.current / 100, false, lightPoint.x / 100, lightPoint.y / 100, softness / 100, falloff / 100, ambient / 100);
   }
   function cancelRelightPreview() {
     if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current);
     relightFrame.current = null;
+  }
+  function moveLightPoint(event) {
+    if (!relightAnalyzed || !hasPhoto || busy) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = Math.max(5, Math.min(95, ((event.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(7, Math.min(93, ((event.clientY - rect.top) / rect.height) * 100));
+    setLightPoint({ x, y });
+    if (Math.abs(x - lightPoint.x) + Math.abs(y - lightPoint.y) > 1.5) {
+      if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current);
+      relightFrame.current = requestAnimationFrame(() => {
+        relightFrame.current = null;
+        if (hasPhoto && !busy) native("relightPhoto", relightValue.current / 100, true, x / 100, y / 100, softness / 100, falloff / 100, ambient / 100);
+      });
+    }
+  }
+  function updateAdvanced(setter, value, next = {}) {
+    setter(value);
+    if (relightFrame.current !== null) cancelAnimationFrame(relightFrame.current);
+    relightFrame.current = requestAnimationFrame(() => {
+      relightFrame.current = null;
+      if (hasPhoto && !busy) native("relightPhoto", relightValue.current / 100, true, next.x ?? lightPoint.x / 100, next.y ?? lightPoint.y / 100, next.softness ?? softness / 100, next.falloff ?? falloff / 100, next.ambient ?? ambient / 100);
+    });
   }
   function openDebug() {
     setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
@@ -290,9 +316,10 @@ function App() {
         <p className="eyebrow">03 — DYNAMIC LIGHT CONTROL</p>
         <div className="relight-title"><h1>Shape the<br/><em>light.</em></h1><span>RELIGHT</span></div>
         <p className="view-copy">Create the look of a real on-camera DSLR flash: a naturally lit subject, controlled falloff and preserved ambient atmosphere.</p>
-        <div className={"preview-frame relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")}>
+        <div className={"preview-frame relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")} onPointerDown={event => { if (event.target.closest("button")) return; event.currentTarget.setPointerCapture(event.pointerId); moveLightPoint(event); }} onPointerMove={event => { if (event.buttons === 1) moveLightPoint(event); }}>
           {currentImage ? <LivePreviewImage src={currentImage}/> :
             <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
+          {hasPhoto && relightAnalyzed && <div className="light-position-marker" style={{ left: lightPoint.x + "%", top: lightPoint.y + "%" }}><i/><span>LIGHT</span></div>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{edited && !showOriginal ? "LIVE RELIGHT PREVIEW" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</GlassButton></div>}
         </div>
         <section className="relight-analysis-card">
@@ -310,9 +337,15 @@ function App() {
           <div className="relight-heading"><div><p className="eyebrow">DSLR FILL FLASH</p><h2>Dynamic Relight</h2><small>Natural subject fill · Soft light falloff</small></div><strong>{relight}%</strong></div>
           <div className="relight-scale"><span>0 · Original</span><span>50 · Fill flash</span><span>100 · Max</span></div>
           <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={handleRelightChange} onPointerUp={finishRelightChange} onPointerCancel={finishRelightChange} onKeyUp={finishRelightChange} aria-label="Dynamic relight strength" disabled={!hasPhoto || !relightAnalyzed || busy || relightAnalyzing}/>
-          <p className="relight-help">{relightAnalyzed ? "Adjust the flash strength. The live preview uses the cached analysis and always renders from your original photo." : "Analyze the photo to unlock the live flash strength control."}</p>
+          <p className="relight-help">{relightAnalyzed ? "Drag the light point over the photo. All changes render from the untouched original." : "Analyze the photo to unlock light positioning and controls."}</p>
         </section>
-        <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzed ? "LIVE FLASH PREVIEW · ORIGINAL BASE" : "ANALYSIS REQUIRED BEFORE RELIGHT"}</span><GlassButton className="secondary-action" disabled={!hasPhoto || !relightAnalyzed || busy} onClick={() => {setRelight(0);relightValue.current=0;relightPendingValue.current=0;relightHapticValue.current=0;cancelRelightPreview();setShowOriginal(false);if(hasPhoto)native("relightPhoto",0,false);}}>Reset relight</GlassButton></div>
+        <section className={"relight-panel advanced-light-card " + (!relightAnalyzed ? "relight-locked" : "")}>
+          <div className="advanced-title"><div><p className="eyebrow">LIGHT CHARACTER</p><h2>Advanced shaping</h2></div><span>LIVE</span></div>
+          <label className="advanced-control"><span><b>Softness</b><output>{softness}%</output></span><input type="range" min="0" max="100" value={softness} disabled={!relightAnalyzed || busy} onChange={e => {const v=Number(e.target.value);setSoftness(v);updateAdvanced(setSoftness,v,{softness:v/100});}}/></label>
+          <label className="advanced-control"><span><b>Falloff</b><output>{falloff}%</output></span><input type="range" min="0" max="100" value={falloff} disabled={!relightAnalyzed || busy} onChange={e => {const v=Number(e.target.value);setFalloff(v);updateAdvanced(setFalloff,v,{falloff:v/100});}}/></label>
+          <label className="advanced-control"><span><b>Ambient balance</b><output>{ambient}%</output></span><input type="range" min="0" max="100" value={ambient} disabled={!relightAnalyzed || busy} onChange={e => {const v=Number(e.target.value);setAmbient(v);updateAdvanced(setAmbient,v,{ambient:v/100});}}/></label>
+        </section>
+        <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzed ? "LIVE FLASH PREVIEW · ORIGINAL BASE" : "ANALYSIS REQUIRED BEFORE RELIGHT"}</span><GlassButton className="secondary-action" disabled={!hasPhoto || !relightAnalyzed || busy} onClick={() => {setRelight(0);relightValue.current=0;relightPendingValue.current=0;relightHapticValue.current=0;setLightPoint({x:50,y:43});setSoftness(58);setFalloff(54);setAmbient(35);cancelRelightPreview();setShowOriginal(false);if(hasPhoto)native("relightPhoto",0,false,.5,.43,.58,.54,.35);}}>Reset relight</GlassButton></div>
       </section>}
       {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>09</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + (look === item[0] ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{look === item[0] ? <><Icon name="check"/> SELECTED</> : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}

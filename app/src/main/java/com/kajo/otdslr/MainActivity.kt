@@ -63,7 +63,8 @@ class MainActivity : ComponentActivity() {
     private var relightBaseBitmap: Bitmap? = null
     private var relightJob: Job? = null
     private val relightRequestLock = Any()
-    private var pendingRelightRequest: Pair<Float, Boolean>? = null
+    private data class RelightRequest(val strength: Float, val previewOnly: Boolean, val lightX: Float, val lightY: Float, val softness: Float, val falloff: Float, val ambient: Float)
+    private var pendingRelightRequest: RelightRequest? = null
     private val pageReady = AtomicBoolean(false)
     private val reactReady = mutableStateOf(false)
     private val startupMessage = mutableStateOf("Starting OTDSLR…")
@@ -420,12 +421,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        @JavascriptInterface fun relightPhoto(strength: Float, previewOnly: Boolean) {
+        @JavascriptInterface fun relightPhoto(strength: Float, previewOnly: Boolean, lightX: Float, lightY: Float, softness: Float, falloff: Float, ambient: Float) {
             synchronized(relightRequestLock) {
-                // Keep only the newest slider value while a frame is rendering.
-                // This prevents rapid scrubbing from repeatedly cancelling work
-                // before any preview frame has time to finish.
-                pendingRelightRequest = strength.coerceIn(0f, 1f) to previewOnly
+                // Coalesce slider and light-position changes into one latest frame.
+                pendingRelightRequest = RelightRequest(strength.coerceIn(0f, 1f), previewOnly, lightX.coerceIn(0.05f, 0.95f), lightY.coerceIn(0.07f, 0.93f), softness.coerceIn(0f, 1f), falloff.coerceIn(0f, 1f), ambient.coerceIn(0f, 1f))
                 if (relightJob?.isActive == true) return
                 relightJob = scope.launch { drainRelightRequests() }
             }
@@ -439,8 +438,8 @@ class MainActivity : ComponentActivity() {
                     if (next == null) relightJob = null
                     next
                 } ?: return
-                val strength = request.first
-                val previewOnly = request.second
+                val strength = request.strength
+                val previewOnly = request.previewOnly
                 val source = originalBitmap
                 if (source == null) {
                     logDebug("RELIGHT", "Rejected: no original photo is loaded")
@@ -450,7 +449,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val result = withContext(Dispatchers.Default) {
                         // Always render from the original, never from a preset or prior preview.
-                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null)
+                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient)
                     }
                     if (result != null) {
                         // Drop obsolete renders before JPEG encoding when the slider has moved on.
