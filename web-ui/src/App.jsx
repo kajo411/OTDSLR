@@ -418,7 +418,7 @@ function App() {
       </section>
     </div>}
     {profileFamilyOpen && <div className={"modal-backdrop profile-family-backdrop " + familyTheme(profileFamilyOpen)} role="presentation" onClick={() => setProfileFamilyOpen("")}>
-       <section className="hasselblad-menu profile-family-menu" role="dialog" aria-modal="true" aria-label={profileFamilyOpen + " camera profiles"} onClick={event => event.stopPropagation()}>
+       <section className="hasselblad-menu profile-family-menu" role="dialog" aria-modal="true" aria-label={profileFamilyOpen + " camera profiles"} onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape") setProfileFamilyOpen(""); }} tabIndex={-1}>
          <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>{profileFamilyOpen}</h2></div><GlassButton className="icon-button" onClick={() => setProfileFamilyOpen("")} aria-label={"Close " + profileFamilyOpen + " profiles"}><Icon name="close"/></GlassButton></div>
          <p className="hasselblad-intro">Choose a rendering style. Each type is a separate profile; applying another look always starts from your original photo.</p>
          <div className="hasselblad-type-list">{(PROFILE_FAMILIES[profileFamilyOpen] || []).map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => chooseProfileType(item[0])}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span className="hasselblad-type-copy"><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
