@@ -55,6 +55,7 @@ function App() {
   const [saved, setSaved] = useState(false);
   const [toast, setToast] = useState("");
   const [debugOpen, setDebugOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [debugText, setDebugText] = useState("");
   const [bridgeReady, setBridgeReady] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -154,7 +155,7 @@ function App() {
     <header className="topbar">
       <div className="wordmark">OTD<span>SLR</span><small>PHOTO LAB</small></div>
       <div className="top-actions"><span className={"device-status " + (bridgeReady ? "ready" : "")}><i/>{bridgeReady ? "DEVICE READY" : "CONNECTING"}</span>
-        <GlassButton className="icon-button debug-button" onClick={openDebug} aria-label="Open debug log">···</GlassButton>
+        <GlassButton className="icon-button debug-button" onClick={() => setMenuOpen(true)} aria-label="Open features menu">···</GlassButton>
       </div>
     </header>
     <section className="content" key={tab}>
@@ -180,6 +181,24 @@ function App() {
       {tab === "Export" && <section className="export-view"><p className="eyebrow">03 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
     <nav className="bottom-nav">{["Edit","Looks","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {try { if (window.OTDSLR && window.OTDSLR.haptic) window.OTDSLR.haptic(); } catch (_) {} setTab(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
+    {menuOpen && <div className="modal-backdrop feature-backdrop" onClick={() => setMenuOpen(false)}>
+      <section className="feature-menu" onClick={event => event.stopPropagation()}>
+        <div className="modal-head"><div><p className="eyebrow">OTDSLR · PHOTO LAB</p><h2>Features</h2></div><GlassButton className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close"/></GlassButton></div>
+        <p className="feature-intro">Everything you can do in your photo studio.</p>
+        <div className="feature-list">
+          <div className="feature-row"><span className="feature-icon"><Icon name="sparkle"/></span><span><b>One-tap photo processing</b><small>Apply a camera-inspired look to your photo.</small></span></div>
+          <div className="feature-row"><span className="feature-icon"><Icon name="photo"/></span><span><b>Gallery app picker</b><small>Choose images from gallery apps available on your device.</small></span></div>
+          <div className="feature-row"><span className="feature-icon">◈</span><span><b>9 camera looks</b><small>Auto, Natural, Portrait, Night, Landscape, Mono, CCD, Flash and Y2K.</small></span></div>
+          <div className="feature-row"><span className="feature-icon">⌕</span><span><b>Photo preview controls</b><small>Pinch to zoom, double-tap to zoom and compare original with edited.</small></span></div>
+          <div className="feature-row"><span className="feature-icon"><Icon name="save"/></span><span><b>Save your result</b><small>Export JPEG images to Pictures / OTDSLR. Your original stays untouched.</small></span></div>
+          <div className="feature-row"><span className="feature-icon">⌁</span><span><b>Touch feedback</b><small>Native Android haptics on supported controls.</small></span></div>
+        </div>
+        <div className="feature-actions">
+          <GlassButton className="secondary-action" onClick={() => {setMenuOpen(false);setTab("Looks");}}>Explore looks</GlassButton>
+          <GlassButton className="main-action" onClick={() => {setMenuOpen(false);openDebug();}}>Debug log</GlassButton>
+        </div>
+      </section>
+    </div>}
     {toast && <div className="toast-message">{toast}</div>}
     {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal" onClick={event => event.stopPropagation()}><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></GlassButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><GlassButton className="secondary-action" onClick={openDebug}>Refresh</GlassButton><GlassButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</GlassButton></div></section></div>}
   </main>;
