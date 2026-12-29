@@ -501,7 +501,8 @@ object SubjectRelight {
                         relitRgb[0].roundToInt(),
                         relitRgb[1].roundToInt(),
                         relitRgb[2].roundToInt()
-                    )                }
+                    )
+                }
             }
             output.setPixels(outputTile, 0, working.width, 0, tileTop, working.width, tileRows)
         }
