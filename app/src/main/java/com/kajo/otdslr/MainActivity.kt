@@ -264,6 +264,79 @@ private fun OtdslrEditor(
                 color = Panel
             ) {
                 Column(
+                    modifier = Modifier.fillMaxWidth().padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("MAXIMUM AI MODE", color = Gold, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (chatGptConnected) chatGptAccount else "Connect ChatGPT for image-aware camera matching and custom edit prompts",
+                                color = Muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Text(
+                            if (chatGptConnected) "CONNECTED" else "OPTIONAL",
+                            color = if (chatGptConnected) Gold else Muted,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (chatGptConnected) {
+                        OutlinedButton(
+                            onClick = {
+                                ChatGPTPlanClient.disconnect(context)
+                                chatGptConnected = false
+                                chatGptAccount = "Not connected"
+                                status = "ChatGPT disconnected. Local AI mode remains available."
+                            },
+                            enabled = !isProcessing && !isConnectingChatGpt,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("DISCONNECT CHATGPT") }
+                    } else {
+                        Button(
+                            onClick = {
+                                val activity = context as? Activity
+                                if (activity == null) {
+                                    status = "Could not open secure ChatGPT sign-in."
+                                } else scope.launch {
+                                    isConnectingChatGpt = true
+                                    status = "Opening secure ChatGPT sign-in…"
+                                    try {
+                                        chatGptAccount = ChatGPTPlanClient.signIn(activity)
+                                        chatGptConnected = true
+                                        status = "ChatGPT connected. Choose a photo for Maximum AI Mode."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "ChatGPT sign-in failed. Please try again."
+                                    } finally {
+                                        isConnectingChatGpt = false
+                                    }
+                                }
+                            },
+                            enabled = !isProcessing && !isConnectingChatGpt,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                        ) {
+                            if (isConnectingChatGpt) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("CONTINUE WITH CHATGPT", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        "Maximum AI uses your authorized ChatGPT plan for photo analysis and prompt creation. Image editing remains on-device in this build.",
+                        color = Muted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = Panel
+            ) {
+                Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
