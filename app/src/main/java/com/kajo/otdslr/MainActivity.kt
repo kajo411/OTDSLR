@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -27,8 +28,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -142,7 +146,7 @@ private fun OtdslrEditor(
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<SceneDecision?>(null) }
-    var showOriginal by remember { mutableStateOf(false) }
+    var sliderPosition by remember { mutableFloatStateOf(0.5f) }
     var isProcessing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose a photo to begin") }
     val scope = rememberCoroutineScope()
@@ -155,7 +159,7 @@ private fun OtdslrEditor(
             LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt)
         }
         enhanced = result.bitmap
-        showOriginal = false
+        sliderPosition = 0.5f
         status = "Done"
     }
 
@@ -168,7 +172,7 @@ private fun OtdslrEditor(
                 original = bitmap
                 enhanced = null
                 analysis = null
-                showOriginal = false
+                sliderPosition = 0.5f
                 if (bitmap == null) {
                     status = "Couldn't open this photo. Try another file."
                 } else {
@@ -205,28 +209,74 @@ private fun OtdslrEditor(
                     .clip(RoundedCornerShape(22.dp)).background(Panel),
                 contentAlignment = Alignment.Center
             ) {
-                val preview = if (showOriginal) original else (enhanced ?: original)
-                if (preview != null) {
-                    Image(
-                        bitmap = preview.asImageBitmap(),
-                        contentDescription = if (showOriginal) "Original photo" else "Edited photo preview",
-                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
-                    )
-                    if (enhanced != null) {
+                val source = original
+                val result = enhanced
+                if (source != null && result != null) {
+                    BoxWithConstraints(
+                        Modifier.fillMaxSize().pointerInput(source, result) {
+                            detectDragGestures { change, _ ->
+                                sliderPosition = (change.position.x / size.width).coerceIn(0f, 1f)
+                            }
+                        }
+                    ) {
+                        Image(
+                            bitmap = result.asImageBitmap(),
+                            contentDescription = "Edited photo",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                        Image(
+                            bitmap = source.asImageBitmap(),
+                            contentDescription = "Original photo comparison",
+                            modifier = Modifier.fillMaxSize().drawWithContent {
+                                clipRect(right = size.width * sliderPosition) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            },
+                            contentScale = ContentScale.Fit
+                        )
                         Surface(
                             Modifier.align(Alignment.TopStart).padding(10.dp),
-                            color = Color.Black.copy(alpha = 0.68f),
-                            shape = RoundedCornerShape(8.dp)
+                            color = Color.Black.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(6.dp)
                         ) {
-                            Text(
-                                if (showOriginal) "ORIGINAL" else "AUTO • " + (analysis?.look ?: "DSLR"),
-                                Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                color = Color.White, style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Text("BEFORE", Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Surface(
+                            Modifier.align(Alignment.TopEnd).padding(10.dp),
+                            color = Color.Black.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text("AFTER", Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Box(
+                            Modifier.align(Alignment.CenterStart)
+                                .offset(x = maxWidth * sliderPosition - 1.dp)
+                                .width(2.dp).fillMaxHeight().background(Color.White)
+                        )
+                        Surface(
+                            Modifier.align(Alignment.CenterStart)
+                                .offset(x = maxWidth * sliderPosition - 18.dp)
+                                .size(36.dp),
+                            shape = CircleShape,
+                            color = Color.White,
+                            shadowElevation = 4.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("↔", color = Ink, fontSize = 19.sp,
+                                    fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
-                } else {
+                } else if (source != null) {
+                    Image(
+                        bitmap = source.asImageBitmap(),
+                        contentDescription = "Original photo",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("OT", color = Gold, style = MaterialTheme.typography.displayLarge,
                             fontWeight = FontWeight.Light)
@@ -261,7 +311,7 @@ private fun OtdslrEditor(
                     if (source == null) {
                         picker.launch("image/*")
                     } else {
-                        showOriginal = false
+                        sliderPosition = 0.5f
                         scope.launch {
                             isProcessing = true
                             status = "Processing…"
@@ -288,39 +338,27 @@ private fun OtdslrEditor(
             }
 
             if (enhanced != null) {
-                Spacer(Modifier.height(9.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(
-                        onClick = { showOriginal = !showOriginal },
-                        enabled = !isProcessing,
-                        modifier = Modifier.weight(1f).height(52.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text(if (showOriginal) "SHOW RESULT" else "COMPARE")
-                    }
-                    Button(
-                        onClick = {
-                            val result = enhanced ?: return@Button
-                            scope.launch {
-                                isProcessing = true
-                                status = "Saving photo…"
-                                try {
-                                    status = if (savePhoto(result)) "Saved to Pictures/OTDSLR"
-                                        else "Couldn't save photo"
-                                } catch (_: Exception) {
-                                    status = "Couldn't save photo"
-                                } finally {
-                                    isProcessing = false
-                                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        val result = enhanced ?: return@Button
+                        scope.launch {
+                            isProcessing = true
+                            status = "Saving…"
+                            try {
+                                status = if (savePhoto(result)) "Saved" else "Couldn't save"
+                            } catch (_: Exception) {
+                                status = "Couldn't save"
+                            } finally {
+                                isProcessing = false
                             }
-                        },
-                        enabled = !isProcessing,
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PanelRaised, contentColor = Gold
-                        )
-                    ) { Text("SAVE PHOTO") }
-                }
+                        }
+                    },
+                    enabled = !isProcessing,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                ) { Text("SAVE PHOTO", fontWeight = FontWeight.Bold) }
                 TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
                     Text("Change photo", color = Muted)
                 }
