@@ -142,23 +142,15 @@ private fun OtdslrEditor(
     var showOriginal by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose a photo to begin") }
-    var deviceScan by remember { mutableStateOf<DeviceScanResult?>(null) }
-    var isScanningDevice by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var chatGptConnected by remember { mutableStateOf(ChatGPTPlanClient.isConnected(context)) }
     var chatGptAccount by remember { mutableStateOf(ChatGPTPlanClient.accountLabel(context)) }
     var isConnectingChatGpt by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    // Automatically inspect on-device AI and camera capabilities whenever the editor opens.
     LaunchedEffect(Unit) {
         chatGptConnected = ChatGPTPlanClient.isConnected(context)
         chatGptAccount = ChatGPTPlanClient.accountLabel(context)
-        isScanningDevice = true
-        deviceScan = runCatching {
-            withContext(Dispatchers.IO) { DeviceAiScanner.scan(context) }
-        }.getOrNull()
-        isScanningDevice = false
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -210,328 +202,191 @@ private fun OtdslrEditor(
     }
 
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Gold,
-            onPrimary = Ink,
-            background = Ink,
-            surface = Panel,
-            onSurface = Color(0xFFF4F1EA),
-            secondary = Gold
-        )
+        colorScheme = darkColorScheme(primary = Gold, onPrimary = Ink, background = Ink,
+            surface = Panel, onSurface = Color(0xFFF4F1EA), secondary = Gold)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize()
-                .background(Ink)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 18.dp, bottom = 18.dp),
+            modifier = Modifier.fillMaxSize().background(Ink).statusBarsPadding()
+                .navigationBarsPadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "OTDSLR",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White
-                    )
-                    Text(
-                        "ONE TAP PHOTO STUDIO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Gold,
-                        letterSpacing = 1.6.sp
-                    )
+                    Text("OTDSLR", style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black, color = Color.White)
+                    Text("ONE-TAP PHOTO", style = MaterialTheme.typography.labelSmall,
+                        color = Muted, letterSpacing = 1.2.sp)
                 }
                 Surface(shape = CircleShape, color = PanelRaised) {
-                    Text(
-                        "BETA",
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                        color = Gold,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(if (chatGptConnected) "AI CONNECTED" else "AUTO MODE",
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        color = Gold, style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold)
                 }
             }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = Panel
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(15.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("MAXIMUM AI MODE", color = Gold, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (chatGptConnected) chatGptAccount else "Connect ChatGPT for image-aware camera matching and custom edit prompts",
-                                color = Muted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Text(
-                            if (chatGptConnected) "CONNECTED" else "OPTIONAL",
-                            color = if (chatGptConnected) Gold else Muted,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (chatGptConnected) {
-                        OutlinedButton(
-                            onClick = {
-                                ChatGPTPlanClient.disconnect(context)
-                                chatGptConnected = false
-                                chatGptAccount = "Not connected"
-                                status = "ChatGPT disconnected. Local AI mode remains available."
-                            },
-                            enabled = !isProcessing && !isConnectingChatGpt,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("DISCONNECT CHATGPT") }
-                    } else {
-                        Button(
-                            onClick = {
-                                val activity = context as? Activity
-                                if (activity == null) {
-                                    status = "Could not open secure ChatGPT sign-in."
-                                } else scope.launch {
-                                    isConnectingChatGpt = true
-                                    status = "Opening secure ChatGPT sign-in…"
-                                    try {
-                                        chatGptAccount = ChatGPTPlanClient.signIn(activity)
-                                        chatGptConnected = true
-                                        status = "ChatGPT connected. Choose a photo for Maximum AI Mode."
-                                    } catch (error: Exception) {
-                                        status = error.message ?: "ChatGPT sign-in failed. Please try again."
-                                    } finally {
-                                        isConnectingChatGpt = false
-                                    }
-                                }
-                            },
-                            enabled = !isProcessing && !isConnectingChatGpt,
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
-                        ) {
-                            if (isConnectingChatGpt) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Text("CONTINUE WITH CHATGPT", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Text(
-                        "Maximum AI uses your authorized ChatGPT plan for photo analysis and prompt creation. Image editing remains on-device in this build.",
-                        color = Muted,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = Panel
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("DEVICE AI CHECK", color = Gold, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (isScanningDevice) "Checking local AI and camera capabilities…"
-                                else deviceScan?.deviceName ?: "Device scan could not complete",
-                                color = Muted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        if (isScanningDevice) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Gold, strokeWidth = 2.dp)
-                        } else {
-                            Text(if (deviceScan != null) "SCANNED" else "SCAN FAILED", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    deviceScan?.let { scan ->
-                        Text("${scan.androidVersion} · ${scan.chipset} · ${scan.ramGb} GB RAM", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        scan.capabilities.forEach { capability ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                                    Text(capability.title, modifier = Modifier.weight(1f), color = Color(0xFFE2E0DC), style = MaterialTheme.typography.bodySmall)
-                                    Text(capability.status, color = Gold, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
-                                }
-                                Text(
-                                    capability.detail,
-                                    color = Muted,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(22.dp))
-
-            Box(
-                modifier = Modifier.fillMaxWidth()
-                    .aspectRatio(0.92f)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Panel),
-                contentAlignment = Alignment.Center
-            ) {
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().aspectRatio(0.88f)
+                .clip(RoundedCornerShape(22.dp)).background(Panel),
+                contentAlignment = Alignment.Center) {
                 val preview = if (showOriginal) original else (enhanced ?: original)
                 if (preview != null) {
-                    Image(
-                        bitmap = preview.asImageBitmap(),
+                    Image(bitmap = preview.asImageBitmap(),
                         contentDescription = if (showOriginal) "Original photo" else "Edited photo preview",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     if (enhanced != null) {
-                        Surface(
-                            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+                        Surface(Modifier.align(Alignment.TopStart).padding(10.dp),
                             color = Color.Black.copy(alpha = 0.68f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                if (showOriginal) "ORIGINAL" else "AUTO • ${analysis?.look ?: "AUTO"}",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            shape = RoundedCornerShape(8.dp)) {
+                            Text(if (showOriginal) "ORIGINAL" else "AUTO • ${analysis?.look ?: "DSLR"}",
+                                Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold)
                         }
                     }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("OT", color = Gold, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Light)
-                        Text("YOUR PHOTO, REIMAGINED", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("OT", color = Gold, style = MaterialTheme.typography.displayLarge,
+                            fontWeight = FontWeight.Light)
+                        Text("SELECT A PHOTO TO START", color = Muted,
+                            style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 if (isProcessing) {
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)),
+                        contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = Gold, strokeWidth = 3.dp)
                             Spacer(Modifier.height(12.dp))
-                            Text(status, color = Color.White, style = MaterialTheme.typography.bodySmall)
+                            Text(status, color = Color.White,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center)
                         }
                     }
                 }
             }
 
             Spacer(Modifier.height(12.dp))
-            Text(status, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text(status, color = Muted, style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center, maxLines = 2)
 
-            Spacer(Modifier.height(24.dp))
-            SectionHeading("AUTOMATIC AI DIRECTION", "OTDSLR analyzes every photo and chooses the look")
-            Spacer(Modifier.height(12.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = Panel
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("AI CAMERA MATCH", color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(
-                            analysis?.engine ?: "AUTO",
-                            color = Muted,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                    Text(
-                        analysis?.let { "${it.scene}  ·  ${it.look}" } ?: "Waiting for a photo",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        analysis?.reason ?: "Choose a photo. OTDSLR will inspect its subject, lighting, composition, and colors, then select the most suitable camera character automatically.",
-                        color = Muted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (!analysis?.prompt.isNullOrBlank()) {
-                        HorizontalDivider(color = PanelRaised)
-                        Text("AI EDIT PROMPT", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text(analysis?.prompt.orEmpty(), color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
-            Button(
-                onClick = { picker.launch("image/*") },
-                enabled = !isProcessing,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = RoundedCornerShape(15.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Color.White)
-            ) {
-                Text(if (original == null) "CHOOSE A PHOTO" else "CHANGE PHOTO", fontWeight = FontWeight.SemiBold)
-            }
-
-            Spacer(Modifier.height(10.dp))
-            if (enhanced != null) {
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { showOriginal = !showOriginal },
-                        enabled = !isProcessing,
-                        modifier = Modifier.weight(1f).height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, PanelRaised)
-                    ) {
-                        Text(if (showOriginal) "SHOW RESULT" else "COMPARE", color = Color.White)
-                    }
-                    Button(
-                        onClick = {
-                            val result = enhanced ?: return@Button
-                            scope.launch {
-                                isProcessing = true
-                                status = "Saving to gallery…"
-                                try {
-                                    val saved = savePhoto(result)
-                                    status = if (saved) "Saved to Pictures/OTDSLR" else "Couldn't save photo"
-                                } catch (_: Exception) {
-                                    status = "Couldn't save photo"
-                                } finally {
-                                    isProcessing = false
-                                }
-                            }
-                        },
-                        enabled = !isProcessing,
-                        modifier = Modifier.weight(1f).height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Gold)
-                    ) {
-                        Text("SAVE PHOTO", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-            HorizontalDivider(color = PanelRaised)
             Spacer(Modifier.height(14.dp))
-            Text(
-                if (chatGptConnected) "CHATGPT PLAN ANALYSIS  •  LOCAL PHOTO EDITING  •  ORIGINAL KEPT"
-                else "LOCAL AI MODE  •  NO CHATGPT LOGIN  •  ORIGINAL KEPT",
-                color = Muted,
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center
-            )
+            Button(onClick = {
+                if (original == null) picker.launch("image/*") else {
+                    showOriginal = false
+                    scope.launch {
+                        isProcessing = true
+                        status = "Analyzing and processing your photo…"
+                        try {
+                            val source = original ?: return@launch
+                            val decision = if (ChatGPTPlanClient.isConnected(context)) {
+                                val ai = ChatGPTPlanClient.analyzePhoto(
+                                    context, source, AiPromptBuilder.build("AUTO"))
+                                SceneDecision(ai.scene, ai.look, ai.reason, true, ai.prompt, "CHATGPT")
+                            } else PhotoSceneAnalyzer.analyze(source)
+                            analysis = decision
+                            enhanced = withContext(Dispatchers.Default) {
+                                LocalPhotoEditor.edit(source, decision.look, decision.prompt).bitmap
+                            }
+                            status = "Done · ${decision.look} look selected automatically"
+                        } catch (error: Exception) {
+                            status = error.message ?: "Photo processing failed. Please try again."
+                        } finally { isProcessing = false }
+                    }
+                }
+            }, enabled = !isProcessing, modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) {
+                Text(when {
+                    isProcessing -> "PROCESSING…"
+                    original == null -> "CHOOSE PHOTO"
+                    enhanced == null -> "PROCESS PHOTO"
+                    else -> "PROCESS AGAIN"
+                }, fontWeight = FontWeight.Bold)
+            }
+
+            if (enhanced != null) {
+                Spacer(Modifier.height(9.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedButton(onClick = { showOriginal = !showOriginal },
+                        enabled = !isProcessing, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Text(if (showOriginal) "SHOW RESULT" else "COMPARE")
+                    }
+                    Button(onClick = {
+                        val result = enhanced ?: return@Button
+                        scope.launch {
+                            isProcessing = true
+                            status = "Saving photo…"
+                            try {
+                                status = if (savePhoto(result)) "Saved to Pictures/OTDSLR"
+                                    else "Couldn't save photo"
+                            } catch (_: Exception) { status = "Couldn't save photo" }
+                            finally { isProcessing = false }
+                        }
+                    }, enabled = !isProcessing, modifier = Modifier.weight(1f).height(48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PanelRaised,
+                            contentColor = Gold)) { Text("SAVE PHOTO") }
+                }
+            } else if (original != null) {
+                TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
+                    Text("Choose a different photo", color = Muted)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = Panel) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("CHATGPT AI", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (chatGptConnected) chatGptAccount
+                            else "Optional · enhanced photo analysis",
+                            color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = {
+                        if (chatGptConnected) {
+                            ChatGPTPlanClient.disconnect(context)
+                            chatGptConnected = false
+                            chatGptAccount = "Not connected"
+                            status = "ChatGPT disconnected · local mode active"
+                        } else {
+                            val activity = context as? Activity
+                            if (activity == null) status = "Couldn't open secure sign-in"
+                            else scope.launch {
+                                isConnectingChatGpt = true
+                                status = "Opening ChatGPT sign-in…"
+                                try {
+                                    chatGptAccount = ChatGPTPlanClient.signIn(activity)
+                                    chatGptConnected = true
+                                    status = "ChatGPT connected"
+                                } catch (error: Exception) {
+                                    status = error.message ?: "ChatGPT sign-in failed"
+                                } finally { isConnectingChatGpt = false }
+                            }
+                        }
+                    }, enabled = !isProcessing && !isConnectingChatGpt) {
+                        if (isConnectingChatGpt) CircularProgressIndicator(
+                            Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text(if (chatGptConnected) "DISCONNECT" else "CONNECT",
+                            color = Gold, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            if (analysis != null) {
+                Spacer(Modifier.height(10.dp))
+                Text("${analysis?.scene ?: "AUTO"}  ·  ${analysis?.look ?: "AUTO"}",
+                    color = Gold, style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold)
+                Text(analysis?.reason.orEmpty(), color = Muted,
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            }
             Spacer(Modifier.height(8.dp))
+            Text("Original photo stays untouched", color = Muted,
+                style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
-
 }
 
 @Composable
