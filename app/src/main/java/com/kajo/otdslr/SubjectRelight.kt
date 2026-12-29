@@ -10,6 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.nio.ByteOrder
+import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.math.floor
@@ -23,6 +24,10 @@ import kotlin.math.roundToInt
  * cut-out, face reshaping, or synthetic detail is added.
  */
 object SubjectRelight {
+    private val cacheLock = Any()
+    private var cachedSource = WeakReference<Bitmap>(null)
+    private var cachedMask: MaskData? = null
+
     private data class MaskData(
         val width: Int,
         val height: Int,
@@ -32,7 +37,15 @@ object SubjectRelight {
     suspend fun apply(source: Bitmap, edited: Bitmap, strength: Float = 1f): Bitmap? {
         val amount = strength.coerceIn(0f, 1f)
         if (amount <= 0f) return edited.copy(Bitmap.Config.ARGB_8888, true)
-        val mask = detectPerson(source) ?: return null
+        val cached = synchronized(cacheLock) {
+            if (cachedSource.get() === source) cachedMask else null
+        }
+        val mask = cached ?: detectPerson(source)?.also { detected ->
+            synchronized(cacheLock) {
+                cachedSource = WeakReference(source)
+                cachedMask = detected
+            }
+        } ?: return null
         if (mask.width < 2 || mask.height < 2) return null
 
         val output = Bitmap.createBitmap(edited.width, edited.height, Bitmap.Config.ARGB_8888)
