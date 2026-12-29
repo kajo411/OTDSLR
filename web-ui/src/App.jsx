@@ -18,7 +18,7 @@ function GlassButton(props) {
     event.currentTarget.style.setProperty("--px", (event.clientX - rect.left) + "px");
     event.currentTarget.style.setProperty("--py", (event.clientY - rect.top) + "px");
   };
-  return <button type="button" className={"glass-button " + (props.className || "")} onClick={props.onClick} onPointerMove={move} disabled={props.disabled} aria-label={props["aria-label"]}>{props.children}</button>;
+  return <button type="button" className={"glass-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} onPointerMove={move} disabled={props.disabled} aria-label={props["aria-label"]}>{props.children}</button>;
 }
 
 function Icon({ name }) {
@@ -112,8 +112,9 @@ function App() {
     if (!bridge || typeof bridge[method] !== "function") { log("BRIDGE_ERROR", "Missing native method " + method); notify("Photo service is not ready. Reopen the app."); return false; }
     try {
       // Keep the injected Android interface as the method receiver.
+      // Haptics are requested explicitly by UI interactions, never as a side
+      // effect of every native bridge operation.
       bridge[method](...args);
-      if (method !== "haptic" && typeof bridge.haptic === "function") bridge.haptic();
       return true;
     } catch (error) {
       log("BRIDGE_ERROR", method + ": " + (error && error.stack || error));
@@ -134,7 +135,7 @@ function App() {
     setDebugOpen(true);
   }
   function resetPhoto() { setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); setLook("Auto"); notify("Original photo restored"); }
-  function selectLook(value) { setLook(value); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); native("haptic"); }
+  function selectLook(value) { setLook(value); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
       const a = event.touches[0], b = event.touches[1];
@@ -178,7 +179,7 @@ function App() {
       {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><h1>Find your<br/><em>signature look.</em></h1><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + (look === item[0] ? "chosen" : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{look === item[0] ? <><Icon name="check"/> SELECTED</> : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">03 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
-    <nav className="bottom-nav">{["Edit","Looks","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {setTab(name);native("haptic");}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
+    <nav className="bottom-nav">{["Edit","Looks","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {try { if (window.OTDSLR && window.OTDSLR.haptic) window.OTDSLR.haptic(); } catch (_) {} setTab(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
     {toast && <div className="toast-message">{toast}</div>}
     {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal" onClick={event => event.stopPropagation()}><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></GlassButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><GlassButton className="secondary-action" onClick={openDebug}>Refresh</GlassButton><GlassButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</GlassButton></div></section></div>}
   </main>;
