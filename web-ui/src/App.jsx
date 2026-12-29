@@ -56,6 +56,7 @@ function App() {
   const [toast, setToast] = useState("");
   const [debugOpen, setDebugOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [glassPulse, setGlassPulse] = useState(0);
   const [debugText, setDebugText] = useState("");
   const [bridgeReady, setBridgeReady] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -136,7 +137,7 @@ function App() {
     setDebugOpen(true);
   }
   function resetPhoto() { setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); setLook("Auto"); notify("Original photo restored"); }
-  function selectLook(value) { setLook(value); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
+  function selectLook(value) { setLook(value); setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
       const a = event.touches[0], b = event.touches[1];
@@ -170,14 +171,14 @@ function App() {
         </div>
         <div className="look-section">
           <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
-          <div className="look-strip">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + (look === item[0] ? "selected" : "")} onClick={() => selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
+          <div className="look-strip">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + (look === item[0] ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
           <div className="look-caption"><span>{activeLook[1]}</span><span>SUBTLE · NATURAL · DETAIL PRESERVED</span></div>
         </div>
         {busy && <div className="progress-block"><div className="progress-track"><i style={{width: Math.max(2, progress * 100) + "%"}}/></div><div><span>{progressText}</span><b>{Math.round(progress * 100)}%</b></div></div>}
         <div className="primary-actions"><GlassButton className="secondary-action" onClick={choosePhoto}><Icon name="photo"/>{hasPhoto ? "Change photo" : "Choose photo"}</GlassButton><GlassButton className="main-action" onClick={applyLook} disabled={!hasPhoto || busy || !!edited}><Icon name="sparkle"/>{busy ? "Processing…" : edited ? "Look applied" : "Apply look"}</GlassButton></div>
         {edited && <button className="reset-link" onClick={resetPhoto}>Start again with original photo</button>}
       </section>}
-      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><h1>Find your<br/><em>signature look.</em></h1><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + (look === item[0] ? "chosen" : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{look === item[0] ? <><Icon name="check"/> SELECTED</> : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
+      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><h1>Find your<br/><em>signature look.</em></h1><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + (look === item[0] ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{look === item[0] ? <><Icon name="check"/> SELECTED</> : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">03 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
     <nav className="bottom-nav">{["Edit","Looks","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {try { if (window.OTDSLR && window.OTDSLR.haptic) window.OTDSLR.haptic(); } catch (_) {} setTab(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
