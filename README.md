@@ -10,7 +10,7 @@ One-tap, on-device photo enhancement for Android.
 
 ## Implemented in the current foundation
 - Android photo picker and bounded image decoding (maximum 4096 px on the long edge).
-- Local GPU-backed Canvas/ColorMatrix tone rendering on a background dispatcher.
+- Local Canvas/ColorMatrix tone rendering on a background dispatcher (CPU-based in this build).
 - Five selectable restrained color looks.
 - Original/result preview toggle.
 - Save enhanced JPEGs to the device gallery under `Pictures/OTDSLR`.
