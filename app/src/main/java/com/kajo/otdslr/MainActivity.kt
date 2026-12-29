@@ -24,6 +24,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -61,14 +63,15 @@ import kotlinx.coroutines.withContext
 private val Ink = Color(0xFF0B0C0E)
 private val Panel = Color(0xFF17191D)
 private val PanelRaised = Color(0xFF202329)
+private val GlassTint = Color(0xFFB8C7D9)
 private val Gold = Color(0xFFE8C58D)
 private val Muted = Color(0xFF9B9DA3)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(11, 12, 14)
-        window.navigationBarColor = android.graphics.Color.rgb(11, 12, 14)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent { OtdslrEditor(::decodePhoto, ::savePhoto) }
     }
@@ -151,6 +154,41 @@ class MainActivity : ComponentActivity() {
             false
         }
     }
+}
+
+@Composable
+private fun GlassPanel(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(22.dp),
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.17f),
+                        Color(0xFF9EADC0).copy(alpha = 0.075f),
+                        Color.White.copy(alpha = 0.035f)
+                    )
+                )
+            )
+            .border(
+                BorderStroke(
+                    1.dp,
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.52f),
+                            Color.White.copy(alpha = 0.12f),
+                            GlassTint.copy(alpha = 0.24f)
+                        )
+                    )
+                ),
+                shape
+            ),
+        content = content
+    )
 }
 
 @Composable
@@ -261,23 +299,28 @@ private fun OtdslrEditor(
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Gold, onPrimary = Ink, background = Ink,
-            surface = Panel, onSurface = Color(0xFFF4F1EA), secondary = Gold
+            surface = Color(0xFF20242B), onSurface = Color(0xFFF4F1EA), secondary = Gold
         )
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().background(Ink).statusBarsPadding()
+            modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF202733), Color(0xFF0D1016), Ink))).statusBarsPadding()
                 .navigationBarsPadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("OTDSLR", style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold, color = Color.White,
-                letterSpacing = 2.sp, textAlign = TextAlign.Center)
+            GlassPanel(modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(28.dp)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("OTDSLR", style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, color = Color.White,
+                        letterSpacing = 2.sp, textAlign = TextAlign.Center)
+                }
+            }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
             Box(
                 Modifier.fillMaxWidth().aspectRatio(0.90f)
-                    .clip(RoundedCornerShape(20.dp)).background(Color.Transparent)
+                    .clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.035f))
+                    .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.06f), GlassTint.copy(alpha = 0.20f))), RoundedCornerShape(24.dp))
                     .clickable(enabled = original != null) { showPreview = true },
                 contentAlignment = Alignment.Center
             ) {
@@ -370,7 +413,8 @@ private fun OtdslrEditor(
 
             if (isProcessing) {
                 Spacer(Modifier.height(12.dp))
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                GlassPanel(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(status, color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         Text("${(progress * 100).toInt().coerceIn(0, 100)}%", color = Gold, style = MaterialTheme.typography.labelMedium)
@@ -384,6 +428,7 @@ private fun OtdslrEditor(
                     Spacer(Modifier.height(6.dp))
                     Text(processingDetail, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                     Text("Profile · $appliedProfile", color = Gold, style = MaterialTheme.typography.labelSmall)
+                }
                 }
             }
 
@@ -436,11 +481,13 @@ private fun OtdslrEditor(
                 },
                 enabled = !isProcessing && (original == null || !hasMainApplied),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f), Gold.copy(alpha = 0.42f)))),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (hasMainApplied) PanelRaised else Gold,
-                    contentColor = if (hasMainApplied) Muted else Ink,
-                    disabledContainerColor = PanelRaised,
+                    containerColor = if (hasMainApplied) Color.White.copy(alpha = 0.07f) else Color(0xFF8D806A).copy(alpha = 0.38f),
+                    contentColor = if (hasMainApplied) Muted else Color.White,
+                    disabledContainerColor = Color.White.copy(alpha = 0.07f),
                     disabledContentColor = Muted
                 )
             ) {
@@ -512,8 +559,10 @@ private fun OtdslrEditor(
                     },
                     enabled = !isProcessing,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
+                    shape = RoundedCornerShape(28.dp),
+                    border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Gold.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f)))),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D806A).copy(alpha = 0.38f), contentColor = Color.White)
                 ) { Text("Save Photo", fontWeight = FontWeight.Bold) }
                 TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
                     Text("Change Photo", color = Muted)
@@ -531,7 +580,7 @@ private fun OtdslrEditor(
             Dialog(onDismissRequest = { showPreview = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
                 val sourcePhoto = original
                 val editedPhoto = enhanced
-                Column(Modifier.fillMaxSize().background(Color(0xF20A0B0D)).statusBarsPadding().navigationBarsPadding().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF228303B), Color(0xF20A0B0D)))).statusBarsPadding().navigationBarsPadding().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Photo Preview", color = Color.White, fontWeight = FontWeight.SemiBold)
                         TextButton(onClick = { showPreview = false }) { Text("Close", color = Gold) }
@@ -540,7 +589,7 @@ private fun OtdslrEditor(
                         val displayBitmap = if (previewMode == "Before" || editedPhoto == null) sourcePhoto else editedPhoto
                         Image(bitmap = displayBitmap!!.asImageBitmap(), contentDescription = "$previewMode Photo", modifier = Modifier.fillMaxSize().transformable(zoomState).graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = panX; translationY = panY }, contentScale = ContentScale.Fit)
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f)))).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.10f))), CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("Before", "After").forEach { mode ->
                             Surface(onClick = { previewMode = mode; zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f), shape = CircleShape, color = if (previewMode == mode) Color.White.copy(alpha = 0.22f) else Color.Transparent) {
                                 Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text(mode, color = Color.White, fontWeight = if (previewMode == mode) FontWeight.Bold else FontWeight.Normal) }
