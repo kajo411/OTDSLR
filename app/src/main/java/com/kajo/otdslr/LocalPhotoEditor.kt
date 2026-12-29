@@ -8,22 +8,20 @@ data class PhotoEditResult(
 )
 
 /**
- * Quota-free photo pipeline.
+ * Conservative local photo pipeline.
  *
- * ML Kit selfie segmentation is the actual on-device ML inference in this
- * pipeline. It creates a person mask for optional background softening.
- * Camera looks are a separate deterministic color grade; no generative
- * image model, depth-estimation model, or super-resolution model is used.
+ * Preserve the original captured detail and avoid synthetic blur halos.
+ * Camera-inspired rendering is limited to subtle color/tone adjustments;
+ * it is not a sensor, lens, RAW, depth, or generative reconstruction.
  */
 object LocalPhotoEditor {
     fun edit(source: Bitmap, look: String, prompt: String = ""): PhotoEditResult {
+        // Do not run selfie segmentation automatically: uncertain masks can
+        // create blurred edges, ghosting, and artificial shadows on real photos.
         val result = ImageEnhancer.enhance(source, look, prompt)
-        val bokehApplied = runCatching {
-            PortraitBokeh.applyInPlace(result, strength = 0.38f)
-        }.getOrDefault(false)
         return PhotoEditResult(
             bitmap = result,
-            personBokehApplied = bokehApplied
+            personBokehApplied = false
         )
     }
 }
