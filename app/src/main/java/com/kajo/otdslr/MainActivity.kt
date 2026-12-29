@@ -384,13 +384,13 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun haptic() {
             runOnUiThread {
-                if (Build.VERSION.SDK_INT >= 31) {
-                    val manager = getSystemService(VibratorManager::class.java)
-                    manager?.defaultVibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-                } else {
-                    @Suppress("DEPRECATION")
-                    (getSystemService(VIBRATOR_SERVICE) as? Vibrator)?.vibrate(12)
-                }
+                val target = webView ?: window.decorView
+                // Android routes this through the device's configured touch-feedback
+                // system, so intensity and the user's haptic setting are respected.
+                val performed = target.performHapticFeedback(
+                    android.view.HapticFeedbackConstants.VIRTUAL_KEY
+                )
+                logDebug("HAPTIC", if (performed) "Touch feedback performed" else "Touch feedback unavailable or disabled")
             }
         }
     }
