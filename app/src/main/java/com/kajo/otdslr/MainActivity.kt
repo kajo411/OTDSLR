@@ -144,10 +144,10 @@ private fun OtdslrEditor(
     var status by remember { mutableStateOf("Choose a photo to begin") }
     var deviceScan by remember { mutableStateOf<DeviceScanResult?>(null) }
     var isScanningDevice by remember { mutableStateOf(false) }
-    var chatGptConnected by remember { mutableStateOf(ChatGPTPlanClient.isConnected(androidx.compose.ui.platform.LocalContext.current)) }
-    var chatGptAccount by remember { mutableStateOf(ChatGPTPlanClient.accountLabel(androidx.compose.ui.platform.LocalContext.current)) }
-    var isConnectingChatGpt by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    var chatGptConnected by remember { mutableStateOf(ChatGPTPlanClient.isConnected(context)) }
+    var chatGptAccount by remember { mutableStateOf(ChatGPTPlanClient.accountLabel(context)) }
+    var isConnectingChatGpt by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // Automatically inspect on-device AI and camera capabilities whenever the editor opens.
@@ -201,8 +201,8 @@ private fun OtdslrEditor(
                         "$engine chose ${decision.look} • background blur skipped when depth/person mask was uncertain"
                     }
                 }
-            } catch (_: Exception) {
-                status = "Couldn't open this photo. Try another file."
+            } catch (error: Exception) {
+                status = error.message ?: "Photo processing failed. Please try again."
             } finally {
                 isProcessing = false
             }
