@@ -19,7 +19,7 @@ One-tap cloud-AI photo editing for Android.
 ## Required configuration
 Before cloud editing can run, configure:
 - Vercel environment variables: `GEMINI_API_KEY` and `OTDSLR_ACCESS_TOKEN`.
-- GitHub Actions repository secrets: `OTDSLR_API_BASE_URL` (deployed HTTPS URL ending in `/api/edit`) and `OTDSLR_ACCESS_TOKEN` (same value as the Vercel token).
+- GitHub Actions repository secret: `OTDSLR_ACCESS_TOKEN` (same value as the Vercel token). The HTTPS API endpoint is configured in the Android Gradle build.
 
 Use a unique random access token. Do not commit or paste API keys or tokens into source files or chat. The server rejects requests without both secrets and a matching bearer token. The endpoint accepts POST only, validates request sizes, and disables response caching.
 
