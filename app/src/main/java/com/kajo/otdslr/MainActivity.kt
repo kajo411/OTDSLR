@@ -251,9 +251,19 @@ private fun OtdslrEditor(
                     deviceScan?.let { scan ->
                         Text("${scan.androidVersion} · ${scan.chipset} · ${scan.ramGb} GB RAM", color = Muted, style = MaterialTheme.typography.bodySmall)
                         scan.capabilities.forEach { capability ->
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                                Text(capability.title, modifier = Modifier.weight(1f), color = Color(0xFFE2E0DC), style = MaterialTheme.typography.bodySmall)
-                                Text(capability.status, color = Gold, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                    Text(capability.title, modifier = Modifier.weight(1f), color = Color(0xFFE2E0DC), style = MaterialTheme.typography.bodySmall)
+                                    Text(capability.status, color = Gold, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
+                                }
+                                Text(
+                                    capability.detail,
+                                    color = Muted,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
                         }
                     }
@@ -331,12 +341,16 @@ private fun OtdslrEditor(
                                     isProcessing = true
                                     status = "Enhancing locally • $look…"
                                     try {
-                                        val result = withContext(Dispatchers.Default) {
+                                        val editResult = withContext(Dispatchers.Default) {
                                             LocalPhotoEditor.edit(source, look)
                                         }
-                                        enhanced = result
+                                        enhanced = editResult.bitmap
                                         showOriginal = false
-                                        status = "On-device edit complete • $look look"
+                                        status = if (editResult.personBokehApplied) {
+                                            "AI person segmentation + $look color look applied"
+                                        } else {
+                                            "Color look applied • no confident person mask, so background blur was skipped"
+                                        }
                                     } catch (_: OutOfMemoryError) {
                                         status = "Photo is too large for this device"
                                     } catch (_: Exception) {
