@@ -140,8 +140,6 @@ private fun OtdslrEditor(
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
     var selectedLook by remember { mutableStateOf("AUTO") }
-    var portraitBokeh by remember { mutableStateOf(false) }
-    var bokehStrength by remember { mutableFloatStateOf(0.55f) }
     var showOriginal by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose a photo to begin") }
@@ -286,14 +284,7 @@ private fun OtdslrEditor(
                                     isProcessing = true
                                     status = "Sending photo to cloud AI • $look…"
                                     try {
-                                        val prompt = buildString {
-                                            append(AiPromptBuilder.build(look))
-                                            if (portraitBokeh) {
-                                                append("\n\nApply natural depth-aware background blur at " +
-                                                    (bokehStrength * 100).toInt() +
-                                                    "% strength. Keep the subject sharp and unchanged.")
-                                            }
-                                        }
+                                        val prompt = AiPromptBuilder.build(look)
                                         val result = withContext(Dispatchers.IO) { editPhoto(source, prompt) }
                                         enhanced = result
                                         showOriginal = false
@@ -321,58 +312,6 @@ private fun OtdslrEditor(
                             color = if (selected) Ink else Color(0xFFE2E0DC),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-            Spacer(Modifier.height(18.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Panel,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("PORTRAIT BOKEH", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Person-aware background softening",
-                                color = Muted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Switch(
-                            checked = portraitBokeh,
-                            onCheckedChange = { portraitBokeh = it },
-                            enabled = !isProcessing
-                        )
-                    }
-                    if (portraitBokeh) {
-                        Spacer(Modifier.height(4.dp))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("BLUR STRENGTH", color = Muted, style = MaterialTheme.typography.labelSmall)
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                "${(bokehStrength * 100).toInt()}%",
-                                color = Gold,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                        Slider(
-                            value = bokehStrength,
-                            onValueChange = { bokehStrength = it },
-                            valueRange = 0.2f..0.9f,
-                            enabled = !isProcessing
-                        )
-                        Text(
-                            "Best with a clearly visible person. Other subjects may not be detected.",
-                            color = Muted,
-                            style = MaterialTheme.typography.labelSmall
                         )
                     }
                 }
