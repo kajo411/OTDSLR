@@ -684,11 +684,19 @@ private fun OtdslrEditor(
                         }
                         Spacer(Modifier.height(10.dp))
                         GlassTabs(
-                            options = listOf("Clean", "Cinematic", "Film"),
+                            options = listOf("Auto", "Clean", "Cinematic", "Film"),
                             selected = selectedLightroomPreset,
                             onSelected = { preset ->
                                 if (isProcessing || preset == selectedLightroomPreset) return@GlassTabs
                                 val base = autoEdited ?: return@GlassTabs
+                                if (preset == "Auto") {
+                                    enhanced = base
+                                    colorEnhanced = base
+                                    selectedLightroomPreset = "Auto"
+                                    status = "Auto Result Restored"
+                                    processingDetail = "Original AI Scene Correction"
+                                    return@GlassTabs
+                                }
                                 scope.launch {
                                     isProcessing = true
                                     progress = 0.05f
@@ -720,7 +728,8 @@ private fun OtdslrEditor(
                             when (selectedLightroomPreset) {
                                 "Cinematic" -> "Deeper contrast · cool shadows · warm highlights"
                                 "Film" -> "Soft contrast · lifted blacks · muted color"
-                                else -> "Balanced color · clean contrast · natural highlights"
+                                "Clean" -> "Balanced color · clean contrast · natural highlights"
+                                else -> "Original AI scene correction"
                             },
                             color = Muted, style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(top = 8.dp)
