@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
     private var debugLogFile: File? = null
     private var publicDebugLogUri: Uri? = null
 
-    private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    private val photoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
             logDebug("PHOTO_PICKER", "Picker cancelled")
             dispatch("onPhotoCancelled", "null")
@@ -258,7 +258,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun choosePhoto() {
             logDebug("PHOTO_PICKER", "Choose photo requested")
             runOnUiThread {
-                photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                photoPicker.launch(arrayOf("image/*"))
             }
         }
 
