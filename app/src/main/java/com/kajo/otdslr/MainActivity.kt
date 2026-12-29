@@ -452,9 +452,14 @@ class MainActivity : ComponentActivity() {
                             else -> Triple(1.0f, 0.80f, 0.38f) to 0.58f
                         }
                         val tunedStrength = (settings.strength * profile.first.first).coerceIn(0.16f, 0.96f)
-                        val tunedSoftness = profile.first.second
-                        val tunedFalloff = profile.first.third
-                        val tunedAmbient = profile.second
+                        // Preserve the scene-analysis recipe, then bias it toward
+                        // the selected creative mode instead of replacing it.
+                        val tunedSoftness = (settings.softness * 0.58f +
+                            profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
+                        val tunedFalloff = (settings.falloff * 0.58f +
+                            profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
+                        val tunedAmbient = (settings.ambientBalance * 0.58f +
+                            profile.second * 0.42f).coerceIn(0.24f, 0.86f)
                         val bitmap = SubjectRelight.apply(source, source, tunedStrength, null,
                             settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
                             tunedAmbient) ?: throw IllegalStateException("AI Relight could not render this photo.")
