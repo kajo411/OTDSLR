@@ -60,6 +60,7 @@ function App() {
   const [debugText, setDebugText] = useState("");
   const [bridgeReady, setBridgeReady] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [relight, setRelight] = useState(0);
   const timer = useRef(null);
   const touch = useRef(null);
   const pageSwipe = useRef(null);
@@ -106,7 +107,7 @@ function App() {
       onBusy: data => setBusy(!!(data && data.busy)),
       onPhotoSelected: data => {
         if (!data || !data.dataUrl) return;
-        setOriginal(data.dataUrl); setEdited(""); setShowOriginal(false); setSaved(false);
+        setOriginal(data.dataUrl); setEdited(""); setRelight(0); setShowOriginal(false); setSaved(false);
         setProgress(0); setZoom(1); notify("Photo loaded");
         log("PHOTO", "Preview received " + data.width + "x" + data.height);
       },
@@ -159,6 +160,7 @@ function App() {
     log("PROCESS", "Apply pressed; look=" + look); native("applyPhoto", look);
   }
   function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed"); native("savePhoto"); } }
+  function applyRelight() { if (hasPhoto && !busy) { log("RELIGHT", "Slider applied; strength=" + relight); native("relightPhoto", relight / 100); } }
   function openDebug() {
     setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
     setDebugOpen(true);
@@ -196,6 +198,12 @@ function App() {
           {hasPhoto && edited && <GlassButton className="compare-button" onClick={() => setShowOriginal(value => !value)}><Icon name="compare"/>{showOriginal ? "SHOW RESULT" : "BEFORE"}</GlassButton>}
           {busy && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Developing your photo</b><small>{progressText}</small></div>}
         </div>
+        {hasPhoto && <section className="relight-panel">
+          <div className="relight-heading"><div><p className="eyebrow">DYNAMIC LIGHT CONTROL</p><h2>Relight</h2><small>Balance bright backgrounds and lift people naturally.</small></div><strong>{relight}%</strong></div>
+          <div className="relight-scale"><span>Original</span><span>Balanced</span><span>Strong</span></div>
+          <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={event => setRelight(Number(event.target.value))} onPointerUp={applyRelight} onTouchEnd={applyRelight} aria-label="Dynamic relight strength"/>
+          <p className="relight-help">Right: darken overexposed areas and brighten underexposed people.</p>
+        </section>}
         <div className="look-section">
           <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
           <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + (look === item[0] ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
