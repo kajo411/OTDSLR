@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -32,7 +35,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(9, 9, 9)
         window.navigationBarColor = android.graphics.Color.rgb(9, 9, 9)
-        setContent { OtdslrEditor { uri -> decodePhoto(uri) } }
+        setContent { OtdslrEditor(::decodePhoto, ::savePhoto) }
     }
 
     private suspend fun decodePhoto(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
@@ -50,10 +53,33 @@ class MainActivity : ComponentActivity() {
             resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
         } catch (_: Exception) { null }
     }
+    private suspend fun savePhoto(bitmap: Bitmap): Boolean = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "OTDSLR_" + System.currentTimeMillis() + ".jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/OTDSLR")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@withContext false
+        try {
+            val written = contentResolver.openOutputStream(uri)?.use { stream -> bitmap.compress(Bitmap.CompressFormat.JPEG, 96, stream) } ?: false
+            if (!written) { contentResolver.delete(uri, null, null); return@withContext false }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                contentResolver.update(uri, ready, null, null)
+            }
+            true
+        } catch (_: Exception) {
+            contentResolver.delete(uri, null, null)
+            false
+        }
+    }
 }
 
 @Composable
-private fun OtdslrEditor(loadPhoto: suspend (Uri) -> Bitmap?) {
+private fun OtdslrEditor(loadPhoto: suspend (Uri) -> Bitmap?, savePhoto: suspend (Bitmap) -> Boolean) {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
     var selectedLook by remember { mutableStateOf("DSLR AUTO") }
@@ -157,9 +183,20 @@ private fun OtdslrEditor(loadPhoto: suspend (Uri) -> Bitmap?) {
             }
             if (enhanced != null) {
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { enhanced = null; status = "Original photo" }) {
-                    Text("SHOW ORIGINAL")
-                }
+                Button(onClick = {
+                    val result = enhanced ?: return@Button
+                    scope.launch {
+                        isProcessing = true
+                        status = "Saving to gallery…"
+                        val saved = savePhoto(result)
+                        status = if (saved) "Saved to Pictures/OTDSLR" else "Couldn't save photo"
+                        isProcessing = false
+                    }
+                }, enabled = !isProcessing, modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF343434)),
+                    shape = RoundedCornerShape(14.dp)) { Text("SAVE TO GALLERY", color = Color.White) }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { enhanced = null; status = "Original photo" }) { Text("SHOW ORIGINAL") }
             }
             Spacer(Modifier.height(16.dp))
             Text("On-device processing · Photos stay on your device",
