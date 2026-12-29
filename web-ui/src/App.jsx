@@ -80,6 +80,7 @@ function App() {
   const [relightMask, setRelightMask] = useState("");
   const [relightMaskApplied, setRelightMaskApplied] = useState(false);
   const [relightAnalyzing, setRelightAnalyzing] = useState(false);
+  const [relightMode, setRelightMode] = useState("Realistic");
   const [lightPoint, setLightPoint] = useState({ x: 50, y: 43 });
   const [softness, setSoftness] = useState(58);
   const [falloff, setFalloff] = useState(54);
@@ -326,12 +327,15 @@ function App() {
           {relightAnalyzing && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Reading the light</b><small>Balancing subject and environment…</small></div>}
         </div>
         <section className="relight-analysis-card auto-relight-card">
+          <div className="relight-mode-picker" role="group" aria-label="Relight strength">
+            {[["Soft", "Gentle, subtle fill"], ["Realistic", "Balanced DSLR-style flash"], ["Strong", "More noticeable subject lift"]].map(([mode, description]) => <GlassButton key={mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing} aria-label={mode + ": " + description}><b>{mode}</b><small>{description}</small></GlassButton>)}
+          </div>
           <div className="analysis-copy"><span className={"analysis-indicator " + (relightAnalyzing ? "working" : relightAnalyzed ? "complete" : "")}><i/></span>
             <div><b>{relightAnalyzing ? "Creating natural fill light…" : relightAnalyzed && edited ? "AI Relight applied" : "One-tap AI Relight"}</b>
               <small>{relightAnalyzing ? "Analyzing subject exposure, background brightness and light falloff." : "AI detects underlit areas and applies soft, directional fill while protecting highlights and the original atmosphere."}</small>
             </div>
           </div>
-          <GlassButton className="main-action analysis-button auto-relight-button" onClick={() => { if (!hasPhoto || busy || relightAnalyzing) return; setRelightAnalyzing(true); setShowOriginal(false); setSaved(false); log("RELIGHT_AUTO", "One-tap AI Auto Relight requested"); if (!native("autoRelight")) setRelightAnalyzing(false); }} disabled={!hasPhoto || busy || relightAnalyzing}>
+          <GlassButton className="main-action analysis-button auto-relight-button" onClick={() => { if (!hasPhoto || busy || relightAnalyzing) return; setRelightAnalyzing(true); setShowOriginal(false); setSaved(false); log("RELIGHT_AUTO", "One-tap AI Auto Relight requested"); if (!native("autoRelight", relightMode.toLowerCase())) setRelightAnalyzing(false); }} disabled={!hasPhoto || busy || relightAnalyzing}>
             <Icon name="sparkle"/>{relightAnalyzing ? "Working…" : relightAnalyzed && edited ? "Relight again" : "Auto Relight"}
           </GlassButton>
         </section>
