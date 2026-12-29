@@ -105,7 +105,10 @@ object ChatGPTPlanClient {
         readSecure(context)?.optString("email")?.takeIf { it.isNotBlank() } ?: "ChatGPT connected"
 
     fun disconnect(context: Context) {
-        prefs(context).edit { remove("credential_blob") }
+        prefs(context).edit {
+            remove("credential_blob")
+            remove("registered_client_id")
+        }
     }
 
     suspend fun signIn(activity: Activity) = withContext(Dispatchers.IO) {
@@ -120,7 +123,9 @@ object ChatGPTPlanClient {
         val nonce = randomToken()
         val verifier = randomToken(48)
         val challenge = b64Url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(StandardCharsets.US_ASCII)))
-        val clientId = saved?.optString("client_id")?.takeIf { it.isNotBlank() } ?: "dynamic_agent_client"
+        val clientId = saved?.optString("client_id")?.takeIf { it.isNotBlank() }
+            ?: prefs(activity).getString("registered_client_id", null)
+            ?: "dynamic_agent_client"
         val query = linkedMapOf(
             "client_id" to clientId,
             "redirect_uri" to redirect,
@@ -172,6 +177,8 @@ object ChatGPTPlanClient {
         if (clientId != "dynamic_agent_client" && issuedClientId != clientId) {
             error("The returned ChatGPT registration did not match this account.")
         }
+        // Keep the issued registration ID even if code exchange must be retried.
+        prefs(activity).edit { putString("registered_client_id", issuedClientId) }
 
         val token = postForm(TOKEN_URL, linkedMapOf(
             "grant_type" to "authorization_code",
