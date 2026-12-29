@@ -119,12 +119,13 @@ function ColorCurveEditor({ curves, onChange, onCommit, disabled }) {
   const names = { rgb: "RGB", r: "RED", g: "GREEN", b: "BLUE" };
   const values = curves[channel] || [0, 25, 50, 75, 100];
   const xs = [0, 25, 50, 75, 100];
-  const pointY = value => 190 - value * 1.8;
+  const pointY = value => 180 - value * 1.8;
   const path = xs.map((x, i) => (i ? "L" : "M") + (24 + x * 2.72) + " " + (12 + pointY(values[i]))).join(" ");
   function movePoint(event, index) {
     if (disabled) return;
     const rect = event.currentTarget.ownerSVGElement.getBoundingClientRect();
-    const y = Math.max(0, Math.min(100, Math.round((1 - (event.clientY - rect.top) / rect.height) * 100)));
+    const graphY = (event.clientY - rect.top) / rect.height * 220;
+    const y = Math.max(0, Math.min(100, Math.round((192 - graphY) / 1.8)));
     onChange({ ...curves, [channel]: values.map((v, i) => i === index ? y : v) });
   }
   return <section className="color-curve-card" aria-label="Manual RGB color curves">
