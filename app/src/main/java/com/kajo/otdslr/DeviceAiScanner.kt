@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Build
+import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 
 data class DeviceCapability(
@@ -38,27 +39,38 @@ object DeviceAiScanner {
 
         // This is the authoritative runtime check; package presence alone does not prove
         // that the Gemini Nano model is provisioned and usable for this app.
-        val nanoStatus = runCatching {
-            Generation.getClient().checkStatus().toString().substringAfterLast('.')
-        }.getOrElse { error ->
-            "CHECK_FAILED: ${error.message ?: error.javaClass.simpleName}"
+        val nanoStatusResult = runCatching {
+            Generation.getClient().checkStatus()
         }
-
-        val nanoDetail = when {
-            nanoStatus == "AVAILABLE" ->
-                "Gemini Nano is available through ML Kit on this device. This model understands images and generates text; it does not directly render an edited photo."
-            nanoStatus == "DOWNLOADABLE" ->
-                "The model can be downloaded for on-device use. No model download was started by this diagnostic."
-            nanoStatus == "DOWNLOADING" ->
-                "The model is currently being provisioned by Android AICore."
-            nanoStatus == "UNAVAILABLE" ->
-                "AICore reports that Gemini Nano is unavailable. Device support, AICore setup, OS configuration, or bootloader state may affect availability."
-            else ->
-                "The ML Kit status check did not complete: $nanoStatus. Check AICore updates and device configuration."
+        val nanoStatus = nanoStatusResult.getOrNull()
+        val nanoStatusLabel = when (nanoStatus) {
+            FeatureStatus.AVAILABLE -> "AVAILABLE"
+            FeatureStatus.DOWNLOADABLE -> "DOWNLOADABLE"
+            FeatureStatus.DOWNLOADING -> "DOWNLOADING"
+            FeatureStatus.UNAVAILABLE -> "UNAVAILABLE"
+            else -> "CHECK_FAILED"
+        }
+        val nanoDetail = when (nanoStatus) {
+            FeatureStatus.AVAILABLE ->
+                "Gemini Nano is ready through Android AICore. This Prompt API provides multimodal understanding and text output; it does not directly render an edited photo."
+            FeatureStatus.DOWNLOADABLE ->
+                "Gemini Nano is supported and can be downloaded on request. This diagnostic does not start a large model download automatically."
+            FeatureStatus.DOWNLOADING ->
+                "Android AICore is currently preparing the Gemini Nano model."
+            FeatureStatus.UNAVAILABLE ->
+                "AICore reports that this feature is unavailable right now. Device/model support or AICore configuration may not be ready. OTDSLR does not apply a bootloader check."
+            else -> {
+                val error = nanoStatusResult.exceptionOrNull()
+                "The official ML Kit status API failed: ${error?.message ?: error?.javaClass?.simpleName ?: "unknown error"}. Other local camera and hardware checks continue independently."
+            }
         }
 
         val cameraDetails = inspectCameras(context)
-        val vulkan = pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)
+        val systemFeatures = pm.systemAvailableFeatures.associateBy { it.name }
+        val vulkanLevel = systemFeatures[PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL]?.version ?: 0
+        val vulkanVersion = systemFeatures[PackageManager.FEATURE_VULKAN_HARDWARE_VERSION]?.version ?: 0
+        val vulkanCompute = systemFeatures[PackageManager.FEATURE_VULKAN_HARDWARE_COMPUTE]?.version ?: 0
+        val vulkanReported = vulkanLevel > 0 || vulkanVersion > 0
         val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL)
                 .filter { it.isNotBlank() }
@@ -71,7 +83,7 @@ object DeviceAiScanner {
         val capabilities = listOf(
             DeviceCapability(
                 "Gemini Nano / Android AICore",
-                nanoStatus,
+                nanoStatusLabel,
                 nanoDetail + if (aicoreInstalled) " AICore package detected." else " AICore package was not detected."
             ),
             DeviceCapability(
@@ -89,8 +101,12 @@ object DeviceAiScanner {
             ),
             DeviceCapability(
                 "Vulkan GPU",
-                if (vulkan) "FEATURE_REPORTED" else "NOT_REPORTED",
-                "Vulkan presence is only a hardware capability hint. Actual GPU acceleration must be tested with the selected ML runtime and model."
+                if (vulkanReported) "FEATURE_REPORTED" else "NOT_REPORTED",
+                if (vulkanReported) {
+                    "Vulkan hardware level $vulkanLevel · API version 0x${vulkanVersion.toString(16)} · compute level $vulkanCompute. These are Android-reported capabilities, not proof that a specific AI model uses the GPU."
+                } else {
+                    "Android does not report hardware-accelerated Vulkan support through PackageManager on this device."
+                }
             ),
             DeviceCapability(
                 "LiteRT / MediaPipe",
