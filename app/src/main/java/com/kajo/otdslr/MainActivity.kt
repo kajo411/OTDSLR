@@ -154,6 +154,7 @@ private fun OtdslrEditor(
 ) {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
+    var colorEnhanced by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<SceneDecision?>(null) }
     var sliderPosition by remember { mutableFloatStateOf(0.5f) }
     var showPreview by remember { mutableStateOf(false) }
@@ -209,7 +210,13 @@ private fun OtdslrEditor(
             }
         }
         enhanced = result.bitmap
-        if (forceMonochrome) hasBwApplied = true else hasMainApplied = true
+        if (forceMonochrome) {
+            hasBwApplied = true
+        } else {
+            colorEnhanced = result.bitmap
+            hasMainApplied = true
+            hasBwApplied = false
+        }
         sliderPosition = 0.5f
         progress = 1f
         status = "Done"
@@ -226,6 +233,7 @@ private fun OtdslrEditor(
                 val bitmap = loadPhoto(uri)
                 original = bitmap
                 enhanced = null
+                colorEnhanced = null
                 analysis = null
                 hasMainApplied = false
                 hasBwApplied = false
@@ -263,7 +271,7 @@ private fun OtdslrEditor(
             Spacer(Modifier.height(22.dp))
             Box(
                 Modifier.fillMaxWidth().aspectRatio(0.90f)
-                    .clip(RoundedCornerShape(0.dp)).background(Color.Transparent)
+                    .clip(RoundedCornerShape(20.dp)).background(Color.Transparent)
                     .clickable(enabled = original != null) { showPreview = true },
                 contentAlignment = Alignment.Center
             ) {
@@ -440,18 +448,27 @@ private fun OtdslrEditor(
                 Spacer(Modifier.height(10.dp))
                 TextButton(
                     onClick = {
-                        val source = original ?: return@TextButton
-                        if (!isProcessing && !hasBwApplied) scope.launch {
-                            isProcessing = true
-                            progress = 0f
-                            status = "Applying Monochrome"
-                            processingDetail = "Converting Luminance To Black And White"
-                            try { processPhoto(source, forceMonochrome = true) }
-                            catch (error: Exception) { status = error.message ?: "Monochrome Conversion Failed" }
-                            finally { isProcessing = false }
+                        if (isProcessing) return@TextButton
+                        if (hasBwApplied) {
+                            enhanced = colorEnhanced
+                            hasBwApplied = false
+                            status = "Monochrome Undone"
+                            processingDetail = "Restored The Original Color Edit"
+                            progress = 1f
+                        } else {
+                            val source = original ?: return@TextButton
+                            scope.launch {
+                                isProcessing = true
+                                progress = 0f
+                                status = "Applying Monochrome"
+                                processingDetail = "Converting Luminance To Black And White"
+                                try { processPhoto(source, forceMonochrome = true) }
+                                catch (error: Exception) { status = error.message ?: "Monochrome Conversion Failed" }
+                                finally { isProcessing = false }
+                            }
                         }
                     },
-                    enabled = !isProcessing && !hasBwApplied,
+                    enabled = !isProcessing,
                     modifier = Modifier.height(36.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     colors = ButtonDefaults.textButtonColors(
@@ -460,7 +477,7 @@ private fun OtdslrEditor(
                     )
                 ) {
                     Text(
-                        if (hasBwApplied) "Applied" else "Leica Signature Bw",
+                        if (hasBwApplied) "Undo Monochrome" else "Make It To Monochrome",
                         fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -511,18 +528,18 @@ private fun OtdslrEditor(
                         Text("Photo Preview", color = Color.White, fontWeight = FontWeight.SemiBold)
                         TextButton(onClick = { showPreview = false }) { Text("Close", color = Gold) }
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(Color.Transparent), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.Transparent), contentAlignment = Alignment.Center) {
                         val displayBitmap = if (previewMode == "Before" || editedPhoto == null) sourcePhoto else editedPhoto
                         Image(bitmap = displayBitmap!!.asImageBitmap(), contentDescription = "$previewMode Photo", modifier = Modifier.fillMaxSize().transformable(zoomState).graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = panX; translationY = panY }, contentScale = ContentScale.Fit)
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("Before", "After").forEach { mode ->
                             Surface(onClick = { previewMode = mode; zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f), shape = CircleShape, color = if (previewMode == mode) Color.White.copy(alpha = 0.22f) else Color.Transparent) {
                                 Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) { Text(mode, color = Color.White, fontWeight = if (previewMode == mode) FontWeight.Bold else FontWeight.Normal) }
                             }
                         }
                     }
-                    Text("Pinch To Zoom", color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
+                    Text("Pinch To Zoom", color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 10.dp, bottom = 20.dp))
                 }
             }
         }
