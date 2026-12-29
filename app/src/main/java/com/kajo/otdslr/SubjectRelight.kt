@@ -28,7 +28,8 @@ object SubjectRelight {
 
     data class AutoSettings(
         val strength: Float, val lightX: Float, val lightY: Float,
-        val softness: Float, val falloff: Float, val ambientBalance: Float
+        val softness: Float, val falloff: Float, val ambientBalance: Float,
+        val shouldApply: Boolean
     )
 
     private data class MaskData(val width: Int, val height: Int, val values: FloatArray)
@@ -286,7 +287,13 @@ object SubjectRelight {
         val adaptiveFalloff = (0.30f + contrastNeed * 0.22f + backlight * 0.12f).coerceIn(0.26f, 0.62f)
         val adaptiveAmbient = (0.50f + subjectHighlights * 0.28f - backlight * 0.18f)
             .coerceIn(0.34f, 0.76f)
-        return AutoSettings(strength, centerX, centerY, adaptiveSoftness, adaptiveFalloff, adaptiveAmbient)
+        val hasReliableSubject = mask != null && scene != null && subjectCoverage > 0.015f
+        val needsFill = shadowNeed > 0.06f || backlight > 0.08f || subjectShadows > 0.28f
+        val shouldApply = hasReliableSubject && needsFill && strength >= 0.22f
+        return AutoSettings(
+            strength, centerX, centerY, adaptiveSoftness, adaptiveFalloff, adaptiveAmbient,
+            shouldApply
+        )
     }
 
     suspend fun apply(source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null, lightX: Float = 0.5f, lightY: Float = 0.43f, softness: Float = 0.58f, falloff: Float = 0.54f, ambientBalance: Float = 0.35f): Bitmap? {
