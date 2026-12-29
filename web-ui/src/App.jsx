@@ -223,17 +223,17 @@ function App() {
       {tab === "Relight" && <section className="relight-view">
         <p className="eyebrow">03 — DYNAMIC LIGHT CONTROL</p>
         <div className="relight-title"><h1>Shape the<br/><em>light.</em></h1><span>RELIGHT</span></div>
-        <p className="view-copy">Balance bright skies and lift people naturally. Drag the control and watch your photo respond.</p>
+        <p className="view-copy">Darken bright skies and illuminate people like a DSLR fill flash. Drag from 0 to 100% to control both effects together.</p>
         <div className={"preview-frame relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")}>
           {currentImage ? <img className="preview-image" src={currentImage} alt="Relight live preview" draggable="false"/> :
             <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{edited && !showOriginal ? "LIVE RELIGHT PREVIEW" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</GlassButton></div>}
         </div>
         <section className="relight-panel relight-control-card">
-          <div className="relight-heading"><div><p className="eyebrow">EXPOSURE BALANCE</p><h2>Dynamic Relight</h2><small>Highlights down · Shadows up · People lifted</small></div><strong>{relight}%</strong></div>
-          <div className="relight-scale"><span>Original</span><span>Balanced</span><span>Strong</span></div>
+          <div className="relight-heading"><div><p className="eyebrow">DSLR FILL FLASH</p><h2>Dynamic Relight</h2><small>Sky darker · Subject brighter</small></div><strong>{relight}%</strong></div>
+          <div className="relight-scale"><span>0 · Original</span><span>50 · Fill flash</span><span>100 · Max</span></div>
           <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={handleRelightChange} aria-label="Dynamic relight strength" disabled={!hasPhoto}/>
-          <p className="relight-help">Slide to adjust. The preview updates as the new exposure balance is processed.</p>
+          <p className="relight-help">0% keeps the original. Higher values darken bright background tones while adding more flash-like light to the subject.</p>
         </section>
         <div className="relight-footer"><span>{hasPhoto ? "PREVIEW UPDATES WHILE YOU ADJUST" : "ADD A PHOTO TO START"}</span><GlassButton className="secondary-action" onClick={() => {setRelight(0);relightHapticValue.current=0;if(relightTimer.current)clearTimeout(relightTimer.current);if(hasPhoto)native("relightPhoto",0);}}>Reset relight</GlassButton></div>
       </section>}
