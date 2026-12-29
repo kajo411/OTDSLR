@@ -356,6 +356,10 @@ class MainActivity : ComponentActivity() {
                         "CCD" -> "DIGICAM_CCD"
                         "Flash" -> "DIGICAM_FLASH"
                         "Y2K" -> "DIGICAM_Y2K"
+                        "HASSELBLAD_NATURAL_COLOR" -> "HASSELBLAD_NATURAL_COLOR"
+                        "HASSELBLAD_PORTRAIT" -> "HASSELBLAD_PORTRAIT"
+                        "HASSELBLAD_LANDSCAPE" -> "HASSELBLAD_LANDSCAPE"
+                        "HASSELBLAD_BW" -> "HASSELBLAD_BW"
                         else -> "LEICA_NATURAL"
                     }
                     val result = withContext(Dispatchers.Default) {
