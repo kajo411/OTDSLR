@@ -62,6 +62,8 @@ object ImageEnhancer {
         val monochromeOutput = monochrom || hasselbladBw || nikonMono || leicaMono || leicaMonoHighContrast
         onProgress(0.22f, "Measuring exposure and white balance")
         val stats = analyze(source)
+        // Independent scene-aware development decision; camera looks remain creative grades.
+        val develop = AdaptiveDevelopEngine.analyze(source)
         val sceneChroma = stats.averageChroma.coerceIn(0.02f, 0.65f)
         onProgress(0.34f, "Correcting exposure and color temperature")
         val exposureLimit = if (night) 1.36f else 1.28f
@@ -70,14 +72,14 @@ object ImageEnhancer {
             digicamY2k -> 1.035f
             else -> 1f
         }
-        val exposureGain = (2.0.pow(stats.exposure.toDouble()).toFloat() * exposureBias)
+        val exposureGain = (2.0.pow(stats.exposure.toDouble()).toFloat() * exposureBias * develop.exposureGain)
             .coerceIn(0.78f, exposureLimit)
 
         // One profile per image: avoid stacking unrelated camera looks.
         // Keep every named look visibly distinct even when the source photo
         // is already well exposed. These are restrained creative grades, not
         // vendor camera profiles.
-        val contrast = when {
+        val contrastBase = when {
             natural -> 1.025f
             portrait -> 1.035f
             night -> 1.075f
@@ -97,6 +99,7 @@ object ImageEnhancer {
             profile == "DIGICAM_CCD" -> 1.115f
             else -> 1.045f
         }
+        val contrast = contrastBase * develop.contrastScale
         // Adaptive preset strength: restrained when the source is already vivid,
         // with a little color recovery for genuinely muted scenes.
         val saturationBase = when {
@@ -119,7 +122,7 @@ object ImageEnhancer {
             else -> 1.045f
         }
         val saturation = if (monochromeOutput) 0f else
-            (saturationBase + (0.24f - sceneChroma) * 0.12f).coerceIn(0.96f, 1.24f)
+            ((saturationBase + (0.24f - sceneChroma) * 0.12f) * develop.saturationScale).coerceIn(0.94f, 1.24f)
         val shadowLift = when {
             natural -> 0.007f
             portrait -> 0.008f
@@ -136,7 +139,7 @@ object ImageEnhancer {
             digicamY2k -> 0.010f
             digicam -> 0.004f
             else -> 0.007f
-        }
+        } + develop.shadowLift
         val highlightRollOff = when {
             natural -> 0.060f
             portrait -> 0.045f
@@ -154,7 +157,7 @@ object ImageEnhancer {
             digicamY2k -> 0.060f
             digicam -> 0.042f
             else -> 0.050f
-        }
+        } + develop.highlightCompression
         val warmth = when {
             natural -> 0.00005f
             portrait -> 0.00045f
