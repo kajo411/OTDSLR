@@ -24,14 +24,76 @@ object SubjectRelight {
     private val cacheLock = Any()
     private var cachedSource = WeakReference<Bitmap>(null)
     private var cachedMask: MaskData? = null
+    private var cachedScene: SceneProfile? = null
 
     private data class MaskData(val width: Int, val height: Int, val values: FloatArray)
+    private data class SceneProfile(
+        val averageLuma: Float,
+        val shadowRatio: Float,
+        val highlightRatio: Float,
+        val verticalLightBias: Float
+    )
 
+    /**
+     * One low-resolution scene pass per imported source. Slider renders reuse
+     * this profile and the cached segmentation mask; no model work occurs while dragging.
+     */
     suspend fun prepare(source: Bitmap) {
-        val cached = synchronized(cacheLock) { cachedSource.get() === source && cachedMask != null }
+        val cached = synchronized(cacheLock) {
+            cachedSource.get() === source && cachedMask != null && cachedScene != null
+        }
         if (!cached) {
-            val detected = detectPerson(source) ?: return
-            synchronized(cacheLock) { cachedSource = WeakReference(source); cachedMask = detected }
+            val detected = detectPerson(source)
+            val scene = analyzeScene(source)
+            synchronized(cacheLock) {
+                cachedSource = WeakReference(source)
+                cachedMask = detected
+                cachedScene = scene
+            }
+        }
+    }
+
+    private suspend fun analyzeScene(source: Bitmap): SceneProfile {
+        val scale = minOf(1f, 96f / maxOf(source.width, source.height))
+        val sample = if (scale < 1f) Bitmap.createScaledBitmap(
+            source,
+            (source.width * scale).roundToInt().coerceAtLeast(1),
+            (source.height * scale).roundToInt().coerceAtLeast(1),
+            true
+        ) else source
+        try {
+            val row = IntArray(sample.width)
+            var total = 0f
+            var shadows = 0
+            var highlights = 0
+            var top = 0f
+            var bottom = 0f
+            var topCount = 0
+            var bottomCount = 0
+            for (y in 0 until sample.height) {
+                currentCoroutineContext().ensureActive()
+                sample.getPixels(row, 0, sample.width, 0, y, sample.width, 1)
+                for (pixel in row) {
+                    val luma = (0.2126f * Color.red(pixel) + 0.7152f * Color.green(pixel) +
+                        0.0722f * Color.blue(pixel)) / 255f
+                    total += luma
+                    if (luma < 0.22f) shadows++
+                    if (luma > 0.84f) highlights++
+                    if (y < sample.height / 2) { top += luma; topCount++ }
+                    else { bottom += luma; bottomCount++ }
+                }
+            }
+            val count = (sample.width * sample.height).coerceAtLeast(1)
+            val topMean = top / topCount.coerceAtLeast(1)
+            val bottomMean = bottom / bottomCount.coerceAtLeast(1)
+            return SceneProfile(
+                averageLuma = total / count,
+                shadowRatio = shadows.toFloat() / count,
+                highlightRatio = highlights.toFloat() / count,
+                verticalLightBias = topMean - bottomMean
+            )
+        } finally {
+            if (sample !== source && !sample.isRecycled) sample.recycle()
         }
     }
 
@@ -51,7 +113,11 @@ object SubjectRelight {
         }
 
         prepare(source)
-        val mask = synchronized(cacheLock) { if (cachedSource.get() === source) cachedMask else null }
+        val cached = synchronized(cacheLock) {
+            if (cachedSource.get() === source) cachedMask to cachedScene else null to null
+        }
+        val mask = cached.first
+        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f)
         val maskWidth = mask?.width ?: 0
         val maskHeight = mask?.height ?: 0
         var subjectX = 0.5f
@@ -126,13 +192,26 @@ object SubjectRelight {
                 val dx = (normalizedX[x] - subjectX) / 0.62f
                 val dy = (ny - subjectY) / 0.82f
                 val radial = exp(-1.05f * (dx * dx + dy * dy)).coerceIn(0f, 1f)
-                val flashField = (0.24f + 0.42f * radial + 0.34f * person).coerceIn(0f, 1f)
+                // Scene-aware flash: prioritize the segmented person and keep
+                // the ambient background close to its original exposure.
+                val sceneFill = (0.30f + (0.52f - scene.averageLuma).coerceIn(-0.18f, 0.38f) * 0.48f)
+                    .coerceIn(0.20f, 0.52f)
+                val flashField = if (mask != null) {
+                    (0.035f + 0.965f * person + 0.08f * radial * (1f - person)).coerceIn(0f, 1f)
+                } else {
+                    (0.12f + 0.88f * radial).coerceIn(0f, 1f)
+                }
 
-                val shadowWeight = 1f - smoothStep(0.24f, 0.78f, luma)
-                val midtoneWeight = smoothStep(0.035f, 0.24f, luma) * (1f - smoothStep(0.70f, 0.96f, luma))
-                val recovery = amount * flashField * (0.48f * shadowWeight + 0.20f * midtoneWeight)
+                val shadowWeight = 1f - smoothStep(0.20f, 0.76f, luma)
+                val midtoneWeight = smoothStep(0.035f, 0.26f, luma) * (1f - smoothStep(0.68f, 0.93f, luma))
+                val highlightProtection = 1f - smoothStep(0.76f, 0.98f, luma)
+                val backgroundProtection = if (mask != null) (0.16f + 0.84f * person) else 1f
+                val exposureNeed = (0.72f + scene.shadowRatio * 0.55f - scene.highlightRatio * 0.42f)
+                    .coerceIn(0.48f, 1.12f)
+                val recovery = amount * sceneFill * exposureNeed * flashField * backgroundProtection *
+                    highlightProtection * (0.56f * shadowWeight + 0.24f * midtoneWeight)
                 val targetLuma = (luma + (1f - luma) * recovery).coerceIn(0f, 0.985f)
-                val gain = if (luma > 0.012f) (targetLuma / luma).coerceIn(1f, 1.82f) else 1f + recovery * 1.5f
+                val gain = if (luma > 0.012f) (targetLuma / luma).coerceIn(1f, 1.72f) else 1f + recovery * 1.35f
 
                 outputRow[x] = Color.argb(
                     Color.alpha(pixel),
