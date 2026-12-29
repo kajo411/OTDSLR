@@ -84,7 +84,8 @@ object SubjectRelight {
 
                 // Only pull down bright background regions; preserve darker scenery.
                 val brightBackground = smoothStep(0.48f, 0.82f, sourceLuma) * (1f - person)
-                val backgroundGain = 1f - brightBackground * 0.38f * amount
+                val darkBackground = (1f - smoothStep(0.12f, 0.48f, sourceLuma)) * (1f - person)
+                val backgroundGain = 1f - brightBackground * 0.38f * amount + darkBackground * 0.24f * amount
 
                 val gain = (subjectGain * backgroundGain).coerceIn(0.86f, 1.11f)
                 r = (r * gain).coerceIn(0f, 255f)
