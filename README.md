@@ -1,21 +1,28 @@
 # OTDSLR
 
-One-tap DSLR-style photo enhancement for Android.
+One-tap, on-device photo enhancement for Android.
 
 ## Product direction
 - Native Android app built with Kotlin and Jetpack Compose.
-- One-tap workflow: choose a photo, apply automatic enhancement, review the result.
-- AI enhancement + computational photography architecture.
-- Sony, Canon, Leica, and Fujifilm-inspired looks, with DSLR AUTO as the default.
+- Simple workflow: choose a photo → choose a camera look → tap DSLR AUTO.
+- Lightweight computational photography first, with optional AI depth and restoration planned.
+- Sony-, Canon-, Leica-, and Fujifilm-inspired color looks.
 
-## Current status
-Project foundation is being initialized. The first milestone is a working photo-import and local enhancement flow. Advanced AI restoration, depth estimation, realistic portrait bokeh, and camera-brand-inspired color profiles will be added in later milestones.
+## Implemented in the current foundation
+- Android photo picker and bounded image decoding (maximum 4096 px on the long edge).
+- Local GPU-backed Canvas/ColorMatrix tone rendering on a background dispatcher.
+- Five selectable restrained color looks.
+- Original/result preview toggle.
+- GitHub Actions debug APK build on pushes and pull requests.
+
+## Important limitations
+The current enhancement pass is a fast color/tone treatment, **not** a trained AI restoration model. It does not yet perform depth estimation, subject segmentation, realistic optical bokeh, advanced denoising, or detail reconstruction. Those features are planned as separate stages and must be validated against real photos. A processed image cannot be guaranteed to match a real DSLR capture exactly.
 
 ## Build
-Open the project in the latest stable Android Studio, allow Gradle sync, then run the `app` configuration on an Android device (min SDK 26).
+Open the project in Android Studio with JDK 17 and allow Gradle sync. The CI workflow builds a debug APK with Gradle 8.11.1. The app currently targets Android SDK 35 and supports Android 8.0 (API 26) and newer.
 
 ## Privacy
-Photo processing is intended to happen on-device by default. No account or cloud upload is required for the basic editing flow.
+The current editing path is on-device. Selected photos are not uploaded to a server.
 
 ## License
 MIT
