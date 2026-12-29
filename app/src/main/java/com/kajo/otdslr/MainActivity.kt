@@ -90,6 +90,8 @@ class MainActivity : ComponentActivity() {
                 if (decoded == null) {
                     dispatch("onError", JSONObject().put("message", "Couldn't open this photo. Try another image.").toString())
                 } else {
+                    relightJob?.cancel()
+                    relightJob = null
                     originalBitmap?.recycle()
                     editedBitmap?.recycle()
                     relightBaseBitmap?.recycle()
@@ -319,7 +321,16 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        @JavascriptInterface fun clearRelightBase() {
+            relightJob?.cancel()
+            relightJob = null
+            relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
+            relightBaseBitmap = null
+            logDebug("RELIGHT", "Preset base cleared; apply a look before using Relight")
+        }
+
         @JavascriptInterface fun applyPhoto(look: String) {
+            relightJob?.cancel()
             scope.launch {
                 val source = originalBitmap
                 if (source == null) {
@@ -380,9 +391,10 @@ class MainActivity : ComponentActivity() {
             relightJob?.cancel()
             relightJob = scope.launch {
                 val source = originalBitmap
-                val base = relightBaseBitmap ?: editedBitmap ?: originalBitmap
+                val base = relightBaseBitmap
                 if (source == null || base == null) {
-                    dispatch("onError", JSONObject().put("message", "Choose a photo first.").toString())
+                    logDebug("RELIGHT", "Rejected: no freshly applied preset base")
+                    dispatch("onError", JSONObject().put("message", "Apply a camera look first, then use Relight.").toString())
                     return@launch
                 }
                 try {
