@@ -502,3 +502,84 @@
 .relight-mode-picker[data-glass-host]>.glass-button[data-glass-ready]::before,.relight-mode-picker[data-glass-host]>.glass-button[data-glass-ready]::after{content:none!important;}
 .relight-mode-picker[data-glass-host] .glass-option-highlight{inset:1px;border-radius:11px;background:rgba(255,255,255,.13);box-shadow:inset 0 1px rgba(255,255,255,.28),0 5px 16px rgba(0,0,0,.22);}
 .relight-mode-picker[data-glass-moving] .relight-mode-option{transition:none!important;}
+
+
+/* Build 351 — interaction and geometry polish */
+.look-section,.look-strip{min-width:0;max-width:100%;}
+.look-strip{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  width:100%;
+  min-width:0;
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+  -webkit-overflow-scrolling:touch;
+  scroll-snap-type:x proximity;
+  touch-action:pan-x!important;
+  overscroll-behavior-x:contain;
+  padding:5px 4px 12px;
+  scrollbar-width:none;
+  contain:layout paint;
+}
+.look-strip::-webkit-scrollbar{display:none}
+.look-strip>.glass-button[role="tab"]{flex:0 0 auto!important;scroll-snap-align:start;white-space:nowrap;min-width:max-content;touch-action:pan-x;}
+.look-strip>canvas{pointer-events:none!important;touch-action:none;z-index:0!important;}
+.look-strip>.glass-button[role="tab"]{z-index:1!important;}
+.content{min-width:0;overscroll-behavior-y:contain;}
+.edit-view,.look-section{min-width:0;overflow:visible;}
+
+/* One geometry language: prevent square corners leaking through nested glass layers. */
+.glass-button,.relight-panel,.relight-analysis-card,.relight-control-card,
+.advanced-light-card,.profile-family-menu,.hasselblad-menu,.debug-modal,
+.relight-mode-option,.hasselblad-type,.look-pill,.bottom-nav{
+  border-radius:var(--glass-radius,20px);
+  background-clip:padding-box;
+  -webkit-mask-image:-webkit-radial-gradient(white,black);
+}
+.glass-button{--glass-radius:18px;transition:transform .48s cubic-bezier(.2,.75,.25,1),filter .38s ease!important;backface-visibility:hidden;}
+.glass-button:active:not(:disabled){transform:scale(.975)!important;}
+.glass-button[data-glass-ready]{border-radius:inherit!important;}
+.look-pill{--glass-radius:999px!important;border-radius:999px!important;}
+.bottom-nav{--glass-radius:22px 22px 0 0!important;border-radius:22px 22px 0 0!important;}
+.profile-family-menu,.hasselblad-menu{--glass-radius:24px!important;border-radius:24px!important;overflow:hidden!important;}
+.profile-family-menu>canvas,.hasselblad-menu>canvas{border-radius:inherit!important;clip-path:inset(0 round 24px);}
+
+/* Simpler camera-family picker: concise rows, less decoration, consistent spacing. */
+.profile-family-menu{
+  width:min(100%,420px)!important;
+  max-height:min(76dvh,620px)!important;
+  padding:18px 16px calc(16px + env(safe-area-inset-bottom))!important;
+  gap:0!important;
+  background:rgba(20,21,19,.94)!important;
+  border:1px solid rgba(255,255,255,.17)!important;
+  box-shadow:0 20px 60px rgba(0,0,0,.48),inset 0 1px rgba(255,255,255,.12)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(140%)!important;
+  backdrop-filter:blur(22px) saturate(140%)!important;
+}
+.profile-family-menu .modal-head{padding:0 0 12px!important;background:none!important;}
+.profile-family-menu .modal-head .eyebrow{margin-bottom:4px;}
+.profile-family-menu .hasselblad-intro{font-size:11px;line-height:1.45;color:#a8a69d;margin:0 0 12px!important;}
+.profile-family-menu .hasselblad-type-list{display:flex;flex-direction:column;gap:7px;overflow-y:auto;min-height:0;max-height:calc(76dvh - 130px);padding:0 2px 4px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
+.profile-family-menu .hasselblad-type{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+  min-height:54px!important;padding:11px 13px!important;gap:8px!important;
+  border-radius:14px!important;background:rgba(255,255,255,.045)!important;
+  border:1px solid rgba(255,255,255,.09)!important;box-shadow:none!important;
+  text-align:left;
+}
+.profile-family-menu .hasselblad-type-swatch{display:none!important;}
+.profile-family-menu .hasselblad-type-copy{gap:0!important;}
+.profile-family-menu .hasselblad-type-copy b{font-size:13px;font-weight:600;}
+.profile-family-menu .hasselblad-type-copy small{display:none!important;}
+.profile-family-menu .hasselblad-type-action{font-size:8px;letter-spacing:.8px;opacity:.72;}
+.profile-family-menu .hasselblad-type.selected{background:rgba(255,255,255,.12)!important;border-color:var(--family-accent,#d8d1bf)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)!important;}
+.profile-family-menu .hasselblad-type.selected .hasselblad-type-action{opacity:1;}
+.profile-family-menu .glass-button{--glass-radius:14px;}
+.profile-family-menu .modal-head .icon-button{width:38px;height:38px;}
+
+/* Avoid blur/filter animation on every frame: spring engine owns motion, CSS owns only settle. */
+.profile-family-menu,.debug-modal,.hasselblad-menu{animation:glass-sheet-in .34s cubic-bezier(.22,.72,.22,1) both!important;}
+@keyframes glass-sheet-in{from{opacity:0;transform:translate3d(0,10px,0) scale(.99)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+.glass-button:hover:not(:disabled){transform:translate3d(0,-1px,0)!important;}
+@media(hover:none){.glass-button:hover:not(:disabled){transform:none!important}}
+@media(prefers-reduced-motion:reduce){.glass-button,.profile-family-menu,.debug-modal,.hasselblad-menu{transition:none!important;animation:none!important}}
