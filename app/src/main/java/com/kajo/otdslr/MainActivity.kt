@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
     private var editedBitmap: Bitmap? = null
     private var relightBaseBitmap: Bitmap? = null
     private var relightJob: Job? = null
+    private val relightRequestLock = Any()
+    private var pendingRelightRequest: Pair<Float, Boolean>? = null
     private val pageReady = AtomicBoolean(false)
     private val reactReady = mutableStateOf(false)
     private val startupMessage = mutableStateOf("Starting OTDSLR…")
@@ -393,22 +395,41 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun relightPhoto(strength: Float, previewOnly: Boolean) {
-            relightJob?.cancel()
-            relightJob = scope.launch {
+            synchronized(relightRequestLock) {
+                // Keep only the newest slider value while a frame is rendering.
+                // This prevents rapid scrubbing from repeatedly cancelling work
+                // before any preview frame has time to finish.
+                pendingRelightRequest = strength.coerceIn(0f, 1f) to previewOnly
+                if (relightJob?.isActive == true) return
+                relightJob = scope.launch { drainRelightRequests() }
+            }
+        }
+
+        private suspend fun drainRelightRequests() {
+            while (true) {
+                val request = synchronized(relightRequestLock) {
+                    val next = pendingRelightRequest
+                    pendingRelightRequest = null
+                    if (next == null) relightJob = null
+                    next
+                } ?: return
+                val strength = request.first
+                val previewOnly = request.second
                 val source = originalBitmap
                 val base = relightBaseBitmap
                 if (source == null || base == null) {
                     logDebug("RELIGHT", "Rejected: no freshly applied preset base")
                     dispatch("onError", JSONObject().put("message", "Apply a camera look first, then use Relight.").toString())
-                    return@launch
+                    continue
                 }
                 try {
-                    logDebug("RELIGHT", "Dynamic relight requested; strength=$strength")
                     val result = withContext(Dispatchers.Default) {
                         SubjectRelight.apply(source, base, strength, if (previewOnly) 800 else null)
                     }
                     if (result != null) {
-                        val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result, if (previewOnly) 900 else 2048, if (previewOnly) 78 else 90) }
+                        val preview = withContext(Dispatchers.IO) {
+                            bitmapDataUrl(result, if (previewOnly) 900 else 2048, if (previewOnly) 78 else 90)
+                        }
                         if (previewOnly) {
                             dispatch("onRelightPreview", JSONObject().put("dataUrl", preview).put("strength", strength).toString())
                             logDebug("RELIGHT_PREVIEW", "Live frame rendered at strength=$strength; size=${result.width}x${result.height}")
@@ -421,7 +442,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } catch (cancelled: CancellationException) {
-                    logDebug("RELIGHT", "Superseded by a newer slider value")
                     throw cancelled
                 } catch (error: Exception) {
                     logDebug("RELIGHT_ERROR", "${error.javaClass.simpleName}: ${error.message}")
