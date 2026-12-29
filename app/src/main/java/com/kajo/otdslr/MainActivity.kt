@@ -472,19 +472,22 @@ class MainActivity : ComponentActivity() {
                             "strong" -> Triple(0.78f, 0.78f, 0.40f) to 0.38f
                             else -> Triple(0.56f, 0.88f, 0.30f) to 0.32f
                         }
-                        val tunedStrength = (settings.strength * profile.first.first).coerceIn(0.04f, 0.42f)
-                        // Preserve the scene-analysis recipe, then bias it toward
-                        // the selected creative mode instead of replacing it.
+                        val tunedStrength = (settings.strength * profile.first.first).coerceIn(0f, 0.42f)
                         val tunedSoftness = (settings.softness * 0.58f +
                             profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
                         val tunedFalloff = (settings.falloff * 0.58f +
                             profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
                         val tunedAmbient = (settings.ambientBalance * 0.58f +
-                            profile.second * 0.42f).coerceIn(0.24f, 0.86f)
-                        val bitmap = SubjectRelight.apply(source, source, tunedStrength, null,
-                            settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
-                            tunedAmbient) ?: throw IllegalStateException("AI Relight could not render this photo.")
-                        Pair(bitmap, tunedStrength)
+                            profile.second * 0.42f).coerceIn(0.18f, 0.62f)
+                        val bitmap = if (settings.shouldApply) {
+                            SubjectRelight.apply(source, source, tunedStrength, null,
+                                settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
+                                tunedAmbient) ?: throw IllegalStateException("AI Relight could not render this photo.")
+                        } else {
+                            source.copy(Bitmap.Config.ARGB_8888, false)
+                                ?: throw IllegalStateException("Could not preserve the original photo.")
+                        }
+                        Triple(bitmap, if (settings.shouldApply) tunedStrength else 0f, settings.shouldApply)
                     }
                     if (source !== originalBitmap || source.isRecycled) {
                         result.first.recycle()
@@ -494,7 +497,7 @@ class MainActivity : ComponentActivity() {
                     relightBitmap = result.first
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.first, 2048, 92) }
                     dispatch("onRelightApplied", JSONObject().put("dataUrl", preview)
-                        .put("look", "AI Auto Relight").put("strength", result.second)
+                        .put("look", "AI Auto Relight").put("strength", result.second).put("changed", result.third)
                         .put("width", result.first.width).put("height", result.first.height).toString())
                     logDebug("RELIGHT_AUTO", "AI fill-light completed; strength=" + result.second)
                 } catch (error: Exception) {
