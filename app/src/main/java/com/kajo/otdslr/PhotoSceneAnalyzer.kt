@@ -34,7 +34,10 @@ object PhotoSceneAnalyzer {
         val labels = signals.labels
         val lowLight = signals.averageLuminance < 0.24f
         // Monochrome is never selected automatically; it is a manual user action.
-        val portrait = labels.any { it in setOf("person", "face", "human", "people") }
+        val portrait = labels.any { it in setOf(
+            "person", "face", "human", "people", "portrait", "selfie",
+            "head", "man", "woman", "boy", "girl", "child", "beard"
+        ) }
         val landscape = labels.any {
             it in setOf(
                 "landscape", "mountain", "mountains", "sky", "nature",
@@ -44,6 +47,8 @@ object PhotoSceneAnalyzer {
         }
 
         val look = when {
+            // Subject identity takes priority over scene brightness: a dark
+            // portrait is still a portrait, never rerouted to the Night look.
             portrait -> "LEICA_PORTRAIT"
             lowLight -> "LEICA_NIGHT"
             landscape -> "LEICA_LANDSCAPE"
