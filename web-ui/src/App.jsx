@@ -43,6 +43,14 @@ class ErrorBoundary extends Component {
   }
 }
 
+function LivePreviewImage({ src }) {
+  const [frames, setFrames] = useState({ previous: src, current: src });
+  useEffect(() => {
+    setFrames(current => current.current === src ? current : { previous: current.current, current: src });
+  }, [src]);
+  return <div className="live-frame-stack"><img className="live-frame-previous" src={frames.previous} alt="" draggable="false"/><img key={frames.current} className="live-frame-current" src={frames.current} alt="Relight live preview" draggable="false"/></div>;
+}
+
 function App() {
   const [tab, setTab] = useState("Edit");
   const [look, setLook] = useState(() => { try { return localStorage.getItem("otdslr.selectedLook") || "Auto"; } catch (_) { return "Auto"; } });
@@ -250,7 +258,7 @@ function App() {
         <div className="relight-title"><h1>Shape the<br/><em>light.</em></h1><span>RELIGHT</span></div>
         <p className="view-copy">Darken bright skies and illuminate people like a DSLR fill flash. Drag from 0 to 100% to control both effects together.</p>
         <div className={"preview-frame relight-preview " + (hasPhoto ? "has-photo" : "empty-preview")}>
-          {currentImage ? <img key={currentImage} className="preview-image relight-live-frame" src={currentImage} alt="Relight live preview" draggable="false"/> :
+          {currentImage ? <LivePreviewImage src={currentImage}/> :
             <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
           {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{edited && !showOriginal ? "LIVE RELIGHT PREVIEW" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "SHOW RESULT" : "COMPARE"}</GlassButton></div>}
         </div>
