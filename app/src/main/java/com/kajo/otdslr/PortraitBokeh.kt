@@ -30,6 +30,18 @@ object PortraitBokeh {
                 return false
             }
 
+            // Avoid applying blur when segmentation found no convincing person
+            // or classified almost the entire frame as foreground.
+            var foregroundCount = 0
+            val maskPixels = maskWidth.toLong() * maskHeight.toLong()
+            for (index in 0 until maskPixels.toInt()) {
+                if (((confidence.get(index).toInt() and 0xff) / 255f) >= 0.5f) {
+                    foregroundCount++
+                }
+            }
+            val foregroundRatio = foregroundCount.toFloat() / maskPixels.toFloat()
+            if (foregroundRatio !in 0.04f..0.92f) return false
+
             // Blur a reduced background copy to keep peak memory and CPU use bounded.
             val scale = minOf(1f, 1200f / maxOf(bitmap.width, bitmap.height))
             val smallWidth = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
