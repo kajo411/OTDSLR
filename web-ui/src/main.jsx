@@ -14,43 +14,57 @@ function App() {
   const [notice, setNotice] = useState("");
   const [zoom, setZoom] = useState(1);
   const [saved, setSaved] = useState(false);
+  const [debugOpen, setDebugOpen] = useState(false);
+  const [debugText, setDebugText] = useState("");
+  const debug = (level, message) => {
+    const line = String(message || "").slice(0, 1800);
+    try { window.OTDSLR?.log?.(line, level); } catch (_) {}
+    if (level.includes("ERROR")) console.error(`[OTDSLR:${level}]`, line);
+  };
   const imageRef = useRef(null);
   const touchRef = useRef(null);
 
   useEffect(() => {
+    debug("REACT", "React App mounted");
+    window.onerror = (message, source, lineno, colno, error) => { debug("JS_ERROR", `${message} at ${source}:${lineno}:${colno} ${error?.stack || ""}`); };
+    window.onunhandledrejection = event => debug("JS_PROMISE_ERROR", event.reason?.stack || event.reason?.message || String(event.reason));
     window.otdslr = {
-      onNativeReady: () => {},
+      onNativeReady: () => debug("BRIDGE", "Native bridge ready"),
       onBusy: ({busy}) => setBusy(busy),
-      onPhotoSelected: ({dataUrl}) => {
+      onPhotoSelected: ({dataUrl, width, height}) => {
+        debug("PHOTO", `Preview received ${width}x${height}`);
         setPhoto(dataUrl); setBefore(dataUrl); setApplied(false); setSaved(false);
         setProgress(0); setNotice("Photo ready");
       },
       onPhotoApplied: ({dataUrl, look: appliedLook}) => {
+        debug("PROCESS", `Preview applied; look=${appliedLook}`);
         setPhoto(dataUrl); setApplied(true); setSaved(false);
         setProgress(1); setDetail(appliedLook.replaceAll("_", " "));
         setNotice("Your photo is ready");
       },
       onProgress: ({progress, detail}) => { setProgress(progress); setDetail(detail); },
-      onSaved: () => { setSaved(true); setNotice("Saved to Pictures / OTDSLR"); },
-      onError: ({message}) => setNotice(message || "Something went wrong"),
+      onSaved: () => { debug("SAVE", "Native save callback succeeded"); setSaved(true); setNotice("Saved to Pictures / OTDSLR"); },
+      onError: ({message}) => { debug("NATIVE_ERROR", message || "Unknown native error"); setNotice(message || "Something went wrong"); },
       onPhotoCancelled: () => {}
     };
     window.OTDSLR?.reactReady?.();
-    return () => { delete window.otdslr; };
+    return () => { delete window.otdslr; window.onerror = null; window.onunhandledrejection = null; };
   }, []);
 
   const native = (method, ...args) => {
     window.OTDSLR?.[method]?.(...args);
     window.OTDSLR?.haptic?.();
   };
-  const choose = () => native("choosePhoto");
-  const apply = () => { if (before && !busy && !applied) { setProgress(0.02); setNotice("Applying your look…"); native("applyPhoto", look); } };
-  const save = () => { if (photo && !busy) native("savePhoto"); };
+  const choose = () => { debug("PHOTO", "Choose photo tapped"); native("choosePhoto"); };
+  const apply = () => { if (before && !busy && !applied) { debug("PROCESS", `Apply tapped; look=${look}`); setProgress(0.02); setNotice("Applying your look…"); native("applyPhoto", look); } };
+  const save = () => { if (photo && !busy) { debug("SAVE", "Save tapped"); native("savePhoto"); } };
+  const openDebug = () => { setDebugText(window.OTDSLR?.getDebugLog?.() || "Native debug bridge unavailable.\n"); setDebugOpen(true); };
+  const copyDebug = () => { window.OTDSLR?.copyDebugLog?.(); setDebugText(window.OTDSLR?.getDebugLog?.() || debugText); };
   const onTouchStart = e => { if (e.touches.length === 2) touchRef.current = {d: Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY),z:zoom}; };
   const onTouchMove = e => { if (e.touches.length === 2 && touchRef.current) { const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY); setZoom(Math.max(1,Math.min(4,touchRef.current.z*d/touchRef.current.d))); } };
   const looks = ["Auto","Natural","Portrait","Night","Landscape","Monochrom","CCD","Flash","Y2K"];
   return <main className="app">
-    <header className="topbar"><div className="brand">OTD<span>SLR</span></div><div className="status"><i/> ON-DEVICE</div></header>
+    <header className="topbar"><div className="brand">OTD<span>SLR</span></div><div className="header-actions"><button className="debug-trigger" onClick={openDebug}>DEBUG LOG</button><div className="status"><i/> ON-DEVICE</div></div></header>
     <section className="workspace">
       {tab === "Edit" && <div className="edit-screen">
         <div className="section-head"><div><p className="eyebrow">ONE TAP PHOTOGRAPHY</p><h1>Make it feel<br/>like a camera.</h1></div><button className="quiet" onClick={choose}>＋ Photo</button></div>
@@ -74,6 +88,7 @@ function App() {
     </section>
     <nav className="tabbar">{[["Edit","◫"],["Looks","◈"],["Export","↗"]].map(([name,icon])=><button key={name} className={tab===name?"tab active":"tab"} onClick={()=>{setTab(name);native("haptic");}}><span>{icon}</span>{name}</button>)}</nav>
     {notice && <div className="toast" onAnimationEnd={()=>setNotice("")}>{notice}</div>}
+    {debugOpen && <div className="debug-backdrop"><section className="debug-sheet"><div className="debug-title"><div><p className="eyebrow">DIAGNOSTICS</p><h2>Debug log</h2></div><button className="debug-close" onClick={()=>setDebugOpen(false)}>×</button></div><p className="debug-description">Native + React errors and app events. Photo contents are excluded.</p><pre className="debug-output">{debugText || "No log entries yet."}</pre><div className="debug-actions"><button className="secondary" onClick={openDebug}>Refresh</button><button className="primary" onClick={copyDebug}>Copy log</button></div></section></div>}
   </main>;
 }
 createRoot(document.getElementById("root")).render(<App/>);
