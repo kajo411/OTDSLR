@@ -122,7 +122,7 @@
 @keyframes analysis-pulse{50%{opacity:.35;box-shadow:0 0 0 7px #d5c69e12}}
 .analysis-button{min-height:42px;flex:none;padding:0 13px;font-size:9px;white-space:nowrap}
 .relight-locked{opacity:.62}
-.relight-locked .relight-slider{pointer-events:none}
+.relight-locked .relight-slider{pointer-events:auto}
 @media(max-width:370px){.relight-analysis-card{align-items:stretch;flex-direction:column}.analysis-button{width:100%}}
 
 /* Relight: draggable light-source control and photographic shaping sliders */
@@ -149,9 +149,9 @@
 
 
 /* AI Relight guidance: true segmentation overlay, animated softly above the live image. */
-.relight-mask-overlay{position:absolute;z-index:2;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none;-webkit-user-drag:none;mix-blend-mode:screen;opacity:.78;animation:relight-mask-breathe 2.8s ease-in-out infinite,relight-mask-reveal .55s cubic-bezier(.2,.8,.2,1) both;}
+.relight-mask-overlay{position:absolute;z-index:2;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none;-webkit-user-drag:none;mix-blend-mode:screen;opacity:.78;animation:relight-mask-reveal .7s cubic-bezier(.2,.8,.2,1) both;}
 .relight-mask-scanline{position:absolute;z-index:3;inset:0;pointer-events:none;overflow:hidden;opacity:.6;}
-.relight-mask-scanline:after{content:"";position:absolute;left:0;right:0;top:-24%;height:22%;background:linear-gradient(180deg,transparent,#70e6d955 48%,#70e6d911 70%,transparent);filter:blur(7px);animation:relight-mask-sweep 4.8s cubic-bezier(.4,0,.2,1) infinite;}
+.relight-mask-scanline:after{content:"";position:absolute;left:0;right:0;top:-24%;height:22%;background:linear-gradient(180deg,transparent,#70e6d955 48%,#70e6d911 70%,transparent);filter:blur(7px);animation:relight-mask-sweep 1.35s cubic-bezier(.4,0,.2,1) 1 forwards;}
 @keyframes relight-mask-breathe{0%,100%{opacity:.64;filter:saturate(1)}50%{opacity:.88;filter:saturate(1.18)}}
 @keyframes relight-mask-reveal{from{opacity:0;filter:blur(5px)}to{opacity:.78;filter:blur(0)}}
 @keyframes relight-mask-sweep{0%{transform:translateY(0)}100%{transform:translateY(620%)}}
@@ -162,3 +162,8 @@
 .relight-mask-legend .mask-good{background:#28dcc0;color:#28dcc0;}
 .relight-mask-legend small{margin-left:auto;color:#77766f;font-size:7px;letter-spacing:1.2px;}
 @media(prefers-reduced-motion:reduce){.relight-mask-overlay,.relight-mask-scanline:after{animation:none!important}}
+
+/* Keep guidance visible after the one-pass scan; remove the persistent NEED LIGHT callout. */
+.relight-mask-scanline{animation:relight-scan-fade 1.6s ease-out forwards;}
+@keyframes relight-scan-fade{0%,65%{opacity:.6}100%{opacity:0}}
+.relight-mask-legend .mask-need{background:#ff6538;color:#ff6538}
