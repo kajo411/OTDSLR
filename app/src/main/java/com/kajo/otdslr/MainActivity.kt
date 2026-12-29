@@ -828,6 +828,38 @@ private fun OtdslrEditor(
                 Spacer(Modifier.height(10.dp))
             }
             }
+            if (enhanced != null) {
+                TextButton(
+                    onClick = {
+                        if (isProcessing) return@TextButton
+                        if (hasBwApplied) {
+                            enhanced = colorEnhanced
+                            hasBwApplied = false
+                            status = "Color Restored"
+                            processingDetail = "Original Color Edit Restored"
+                        } else {
+                            val source = original ?: return@TextButton
+                            scope.launch {
+                                isProcessing = true
+                                try {
+                                    processPhoto(source, forceMonochrome = true)
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Monochrome Failed"
+                                } finally {
+                                    isProcessing = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isProcessing,
+                    modifier = Modifier.fillMaxWidth().height(42.dp).liquidTouch()
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.055f))))
+                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                ) {
+                    Text(if (hasBwApplied) "Restore Color" else "Monochrome", color = Gold)
+                }
+            }
             if (selectedMainTab == "Edit") {
             Spacer(Modifier.height(10.dp))
             if (!isProcessing && status != "Done" && original != null) {
