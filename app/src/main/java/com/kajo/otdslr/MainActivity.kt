@@ -350,34 +350,46 @@ class MainActivity : ComponentActivity() {
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
                     dispatch("onProgress", JSONObject().put("progress", 0.03).put("detail", "Preparing photo").toString())
-                    val selectedLook = if (look == "Auto") {
-                        withContext(Dispatchers.Default) { PhotoSceneAnalyzer.analyze(source).look }
-                    } else when (look) {
-                        "Portrait" -> "LEICA_PORTRAIT"
-                        "Night" -> "LEICA_NIGHT"
-                        "Landscape" -> "LEICA_LANDSCAPE"
-                        "Monochrom" -> "LEICA_MONOCHROM"
-                        "CCD" -> "DIGICAM_CCD"
-                        "Flash" -> "DIGICAM_FLASH"
-                        "Y2K" -> "DIGICAM_Y2K"
-                        "HASSELBLAD_NATURAL_COLOR" -> "HASSELBLAD_NATURAL_COLOR"
-                        "HASSELBLAD_PORTRAIT" -> "HASSELBLAD_PORTRAIT"
-                        "HASSELBLAD_LANDSCAPE" -> "HASSELBLAD_LANDSCAPE"
-                        "HASSELBLAD_BW" -> "HASSELBLAD_BW"
-                        "NIKON_Z9_STANDARD" -> "NIKON_Z9_STANDARD"
-                        "NIKON_Z9_NEUTRAL" -> "NIKON_Z9_NEUTRAL"
-                        "NIKON_Z9_VIVID" -> "NIKON_Z9_VIVID"
-                        "NIKON_Z9_PORTRAIT" -> "NIKON_Z9_PORTRAIT"
-                        "NIKON_Z9_RICH_TONE_PORTRAIT" -> "NIKON_Z9_RICH_TONE_PORTRAIT"
-                        "NIKON_Z9_LANDSCAPE" -> "NIKON_Z9_LANDSCAPE"
-                        "NIKON_Z9_FLAT" -> "NIKON_Z9_FLAT"
-                        "NIKON_Z9_MONOCHROME" -> "NIKON_Z9_MONOCHROME"
-                        "LEICA_CAMERA_STANDARD" -> "LEICA_CAMERA_STANDARD"
-                        "LEICA_CAMERA_NATURAL" -> "LEICA_CAMERA_NATURAL"
-                        "LEICA_CAMERA_VIVID" -> "LEICA_CAMERA_VIVID"
-                        "LEICA_CAMERA_MONOCHROME" -> "LEICA_CAMERA_MONOCHROME"
-                        "LEICA_CAMERA_MONOCHROME_HC" -> "LEICA_CAMERA_MONOCHROME_HC"
-                        else -> "LEICA_NATURAL"
+                    val selectedLook = when (look) {
+                        "Auto" -> withContext(Dispatchers.Default) {
+                            PhotoSceneAnalyzer.analyze(source).look
+                        }
+                        "AI_HASSELBLAD" -> withContext(Dispatchers.Default) {
+                            PhotoSceneAnalyzer.analyze(source, "HASSELBLAD").look
+                        }
+                        "AI_NIKON_Z9" -> withContext(Dispatchers.Default) {
+                            PhotoSceneAnalyzer.analyze(source, "NIKON_Z9").look
+                        }
+                        "AI_LEICA" -> withContext(Dispatchers.Default) {
+                            PhotoSceneAnalyzer.analyze(source, "LEICA").look
+                        }
+                        else -> when (look) {
+                            "Portrait" -> "LEICA_PORTRAIT"
+                            "Night" -> "LEICA_NIGHT"
+                            "Landscape" -> "LEICA_LANDSCAPE"
+                            "Monochrom" -> "LEICA_MONOCHROM"
+                            "CCD" -> "DIGICAM_CCD"
+                            "Flash" -> "DIGICAM_FLASH"
+                            "Y2K" -> "DIGICAM_Y2K"
+                            "HASSELBLAD_NATURAL_COLOR" -> "HASSELBLAD_NATURAL_COLOR"
+                            "HASSELBLAD_PORTRAIT" -> "HASSELBLAD_PORTRAIT"
+                            "HASSELBLAD_LANDSCAPE" -> "HASSELBLAD_LANDSCAPE"
+                            "HASSELBLAD_BW" -> "HASSELBLAD_BW"
+                            "NIKON_Z9_STANDARD" -> "NIKON_Z9_STANDARD"
+                            "NIKON_Z9_NEUTRAL" -> "NIKON_Z9_NEUTRAL"
+                            "NIKON_Z9_VIVID" -> "NIKON_Z9_VIVID"
+                            "NIKON_Z9_PORTRAIT" -> "NIKON_Z9_PORTRAIT"
+                            "NIKON_Z9_RICH_TONE_PORTRAIT" -> "NIKON_Z9_RICH_TONE_PORTRAIT"
+                            "NIKON_Z9_LANDSCAPE" -> "NIKON_Z9_LANDSCAPE"
+                            "NIKON_Z9_FLAT" -> "NIKON_Z9_FLAT"
+                            "NIKON_Z9_MONOCHROME" -> "NIKON_Z9_MONOCHROME"
+                            "LEICA_CAMERA_STANDARD" -> "LEICA_CAMERA_STANDARD"
+                            "LEICA_CAMERA_NATURAL" -> "LEICA_CAMERA_NATURAL"
+                            "LEICA_CAMERA_VIVID" -> "LEICA_CAMERA_VIVID"
+                            "LEICA_CAMERA_MONOCHROME" -> "LEICA_CAMERA_MONOCHROME"
+                            "LEICA_CAMERA_MONOCHROME_HC" -> "LEICA_CAMERA_MONOCHROME_HC"
+                            else -> "LEICA_NATURAL"
+                        }
                     }
                     val result = withContext(Dispatchers.Default) {
                         LocalPhotoEditor.edit(source, selectedLook, autoMode = false) { progress, detail ->
