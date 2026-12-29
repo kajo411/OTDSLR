@@ -35,6 +35,7 @@ function App() {
       onError: ({message}) => setNotice(message || "Something went wrong"),
       onPhotoCancelled: () => {}
     };
+    window.OTDSLR?.reactReady?.();
     return () => { delete window.otdslr; };
   }, []);
 
