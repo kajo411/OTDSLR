@@ -24,11 +24,13 @@ object ImageEnhancer {
 
     fun enhance(source: Bitmap, look: String, prompt: String = ""): Bitmap {
         val baseProfile = when (look) {
-            "SONY" -> Profile(1.12f, 1.10f, 1.015f, 1.005f, 1.035f, -1f, 0f, 2.5f)
-            "CANON" -> Profile(1.20f, 1.075f, 1.045f, 1.005f, 0.965f, 3.5f, 1.2f, -2f)
-            "LEICA" -> Profile(0.92f, 1.19f, 1.045f, 1.015f, 0.975f, 2f, 0.5f, -1.5f)
-            "FUJIFILM" -> Profile(1.15f, 1.12f, 1.025f, 1.015f, 0.985f, 2f, 1.5f, -1f)
-            else -> Profile(1.08f, 1.085f, 1.015f, 1.005f, 0.99f, 1f, 0.5f, -0.5f)
+            // Conservative starting points informed by real-world camera sample galleries.
+            // These are subtle creative approximations, not official camera profiles.
+            "SONY" -> Profile(1.025f, 1.025f, 1.005f, 1.002f, 1.008f, -0.2f, 0f, 0.3f)
+            "CANON" -> Profile(1.045f, 1.025f, 1.012f, 1.003f, 0.995f, 0.4f, 0.1f, -0.2f)
+            "LEICA" -> Profile(0.985f, 1.04f, 1.01f, 1.004f, 0.995f, 0.25f, 0.05f, -0.15f)
+            "FUJIFILM" -> Profile(1.035f, 1.03f, 1.006f, 1.008f, 1.0f, 0.2f, 0.2f, -0.1f)
+            else -> Profile(1.015f, 1.02f, 1.004f, 1.002f, 1.0f, 0.1f, 0.05f, -0.05f)
         }
         val direction = prompt.lowercase()
         val saturationAdjust = when {
