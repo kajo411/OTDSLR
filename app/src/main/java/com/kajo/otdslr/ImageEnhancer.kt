@@ -195,13 +195,30 @@ object ImageEnhancer {
         val tileHeight = 24
         val pixelTile = IntArray(source.width * tileHeight)
         val outputTile = IntArray(source.width * tileHeight)
-        // Precompute horizontal lookup coordinates once; avoid integer division
-        // for every full-resolution pixel in the main rendering loop.
-        val mapXLookup = IntArray(source.width) { x ->
-            (x * localLuma.width / source.width).coerceIn(0, localLuma.width - 1)
+        // Map the low-resolution light field smoothly onto the full-resolution
+        // image. Nearest-neighbour lookup created visible block boundaries in
+        // broad gradients; bilinear sampling keeps local-light correction continuous.
+        val mapX0 = IntArray(source.width)
+        val mapX1 = IntArray(source.width)
+        val mapXT = FloatArray(source.width)
+        for (x in 0 until source.width) {
+            val position = (((x + 0.5f) * localLuma.width / source.width) - 0.5f)
+                .coerceIn(0f, (localLuma.width - 1).toFloat())
+            val lower = position.toInt()
+            mapX0[x] = lower
+            mapX1[x] = min(lower + 1, localLuma.width - 1)
+            mapXT[x] = position - lower
         }
-        val mapYLookup = IntArray(source.height) { y ->
-            (y * localLuma.height / source.height).coerceIn(0, localLuma.height - 1)
+        val mapY0 = IntArray(source.height)
+        val mapY1 = IntArray(source.height)
+        val mapYT = FloatArray(source.height)
+        for (y in 0 until source.height) {
+            val position = (((y + 0.5f) * localLuma.height / source.height) - 0.5f)
+                .coerceIn(0f, (localLuma.height - 1).toFloat())
+            val lower = position.toInt()
+            mapY0[y] = lower
+            mapY1[y] = min(lower + 1, localLuma.height - 1)
+            mapYT[y] = position - lower
         }
         val profileStage = when (profile) {
             "NATURAL" -> "Applying Natural camera color profile"
@@ -238,8 +255,11 @@ object ImageEnhancer {
             for (tileY in 0 until tileRows) {
                 val y = tileTop + tileY
                 val rowOffset = tileY * source.width
-                val mapY = mapYLookup[y]
-                val localMapOffset = mapY * localLuma.width
+                val mapYTop = mapY0[y]
+                val mapYBottom = mapY1[y]
+                val mapYBlend = mapYT[y]
+                val topOffset = mapYTop * localLuma.width
+                val bottomOffset = mapYBottom * localLuma.width
                 for (x in 0 until source.width) {
                     val pixel = pixelTile[rowOffset + x]
                 val alpha = Color.alpha(pixel)
@@ -424,7 +444,16 @@ object ImageEnhancer {
                 // Reduce localized light veiling around intense sources. The
                 // low-frequency map avoids reacting to individual noisy pixels;
                 // no detail is invented and no edge sharpening is applied.
-                val localAverage = localLuma.values[localMapOffset + mapXLookup[x]]
+                val x0 = mapX0[x]
+                val x1 = mapX1[x]
+                val xBlend = mapXT[x]
+                val topLeft = localLuma.values[topOffset + x0]
+                val topRight = localLuma.values[topOffset + x1]
+                val bottomLeft = localLuma.values[bottomOffset + x0]
+                val bottomRight = localLuma.values[bottomOffset + x1]
+                val topValue = topLeft + (topRight - topLeft) * xBlend
+                val bottomValue = bottomLeft + (bottomRight - bottomLeft) * xBlend
+                val localAverage = topValue + (bottomValue - topValue) * mapYBlend
                 val sourceLuma = (54 * sourceRForColor + 183 * sourceGForColor +
                     19 * sourceBForColor) / (256f * 255f)
                 val localExcess = (sourceLuma - localAverage - 0.075f).coerceIn(0f, 0.30f)
