@@ -34,55 +34,39 @@ internal object RelightLighting {
     ) {
         val subject = smooth(subjectMask)
         val background = 1f - subject
-
-        // Approximate a surface normal from the scene's smoothed luminance slope.
-        // A future learned normal map can feed the same nx/ny/nz values directly.
-        var nx = -gradientX * 1.8f
-        var ny = -gradientY * 1.8f
+        var nx = -gradientX * 1.15f
+        var ny = -gradientY * 1.15f
         var nz = 1f
         val normalLength = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(0.001f)
         nx /= normalLength
         ny /= normalLength
         nz /= normalLength
 
-        val radius = 0.20f + softness * 0.62f
-        val key = pointLight(x, y, keyX, keyY, radius, falloff) * 0.62f
-        // A broad, weaker fill opposite the key keeps shadow detail without flattening it.
+        val radius = 0.24f + softness * 0.66f
+        val key = pointLight(x, y, keyX, keyY, radius, falloff) * 0.34f
         val fillX = (1f - keyX).coerceIn(0.04f, 0.96f)
         val fillY = (keyY + 0.12f).coerceIn(0.06f, 0.94f)
-        val fill = pointLight(x, y, fillX, fillY, radius * 1.42f, falloff * 0.72f) * 0.24f
-        // A restrained upper rim gives hair and shoulders separation from the background.
-        val rim = pointLight(x, y, keyX, 0.06f, radius * 0.76f, falloff * 0.9f) * 0.14f
+        val fill = pointLight(x, y, fillX, fillY, radius * 1.45f, falloff * 0.72f) * 0.12f
+        val rim = pointLight(x, y, keyX, 0.06f, radius * 0.82f, falloff * 0.9f) * 0.045f
 
         fun diffuse(lx: Float, ly: Float, lz: Float): Float {
             val length = sqrt(lx * lx + ly * ly + lz * lz).coerceAtLeast(0.001f)
-            return ((nx * lx + ny * ly + nz * lz) / length).coerceIn(0.12f, 1f)
+            return ((nx * lx + ny * ly + nz * lz) / length).coerceIn(0.20f, 1f)
         }
 
         val keyDiffuse = diffuse(keyX - x, keyY - y, 0.72f)
         val fillDiffuse = diffuse(fillX - x, fillY - y, 0.92f)
         val rimDiffuse = diffuse(keyX - x, 0.06f - y, 0.58f)
-
-        val shadowWeight = (1f - smoothRange(0.18f, 0.78f, luminance))
-        val highlightProtection = 1f - smoothRange(0.72f, 0.985f, luminance)
-        val localNeed = (0.58f - localLuminance).coerceIn(0f, 0.55f)
-        val ambient = (0.035f + ambientBalance * 0.12f + localNeed * 0.10f)
-
-        // Subject and background are lit independently: background gets only a
-        // low-energy ambient/key spill, while the detected subject receives key/fill/rim.
-        val subjectEnergy = subject * (
-            key * keyDiffuse + fill * fillDiffuse + rim * rimDiffuse * 0.58f
-        )
-        val backgroundEnergy = background * (
-            key * 0.12f + fill * 0.07f + ambient * 0.30f
-        )
-        val energy = (strength * (subjectEnergy + backgroundEnergy + ambient * subject * 0.55f) *
-            (0.42f + shadowWeight * 0.58f) * highlightProtection).coerceIn(0f, 0.82f)
-
-        // Slightly warm key, neutral fill, and cool-neutral rim. The tint is subtle
-        // and scales with light energy so skin does not receive a painted color cast.
-        val warmKey = key * keyDiffuse * subject * strength * 0.035f
-        val coolRim = rim * rimDiffuse * subject * strength * 0.018f
+        val shadowWeight = 1f - smoothRange(0.12f, 0.62f, luminance)
+        val highlightProtection = 1f - smoothRange(0.58f, 0.88f, luminance)
+        val localNeed = (0.48f - localLuminance).coerceIn(0f, 0.34f)
+        val ambient = 0.008f + ambientBalance * 0.025f + localNeed * 0.035f
+        val directional = subject * (key * keyDiffuse + fill * fillDiffuse + rim * rimDiffuse * 0.35f)
+        val spill = background * (key * 0.012f + fill * 0.008f)
+        val energy = (strength * (directional + spill + ambient * subject) *
+            (0.18f + shadowWeight * 0.82f) * highlightProtection).coerceIn(0f, 0.22f)
+        val warmKey = key * keyDiffuse * subject * strength * 0.012f
+        val coolRim = rim * rimDiffuse * subject * strength * 0.006f
         val gain = 1f + energy
         output[0] = (red * gain + red * warmKey - red * coolRim * 0.20f).coerceIn(0f, 255f)
         output[1] = (green * gain + green * warmKey * 0.36f + green * coolRim * 0.06f).coerceIn(0f, 255f)
