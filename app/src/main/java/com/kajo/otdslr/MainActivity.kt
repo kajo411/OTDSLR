@@ -145,39 +145,46 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
-                dispatch("onProgress", JSONObject().put("progress", 0.03).put("detail", "Preparing photo").toString())
-                val selectedLook = if (look == "Auto") {
-                    withContext(Dispatchers.Default) { PhotoSceneAnalyzer.analyze(source).look }
-                } else when (look) {
-                    "Portrait" -> "LEICA_PORTRAIT"
-                    "Night" -> "LEICA_NIGHT"
-                    "Landscape" -> "LEICA_LANDSCAPE"
-                    "Monochrom" -> "LEICA_MONOCHROM"
-                    "CCD" -> "DIGICAM_CCD"
-                    "Flash" -> "DIGICAM_FLASH"
-                    "Y2K" -> "DIGICAM_Y2K"
-                    else -> "LEICA_NATURAL"
-                }
-                val result = withContext(Dispatchers.Default) {
-                    LocalPhotoEditor.edit(source, selectedLook) { progress, detail ->
-                        runOnUiThread {
-                            dispatch("onProgress", JSONObject()
-                                .put("progress", progress)
-                                .put("detail", detail)
-                                .toString())
+                try {
+                    dispatch("onProgress", JSONObject().put("progress", 0.03).put("detail", "Preparing photo").toString())
+                    val selectedLook = if (look == "Auto") {
+                        withContext(Dispatchers.Default) { PhotoSceneAnalyzer.analyze(source).look }
+                    } else when (look) {
+                        "Portrait" -> "LEICA_PORTRAIT"
+                        "Night" -> "LEICA_NIGHT"
+                        "Landscape" -> "LEICA_LANDSCAPE"
+                        "Monochrom" -> "LEICA_MONOCHROM"
+                        "CCD" -> "DIGICAM_CCD"
+                        "Flash" -> "DIGICAM_FLASH"
+                        "Y2K" -> "DIGICAM_Y2K"
+                        else -> "LEICA_NATURAL"
+                    }
+                    val result = withContext(Dispatchers.Default) {
+                        LocalPhotoEditor.edit(source, selectedLook) { progress, detail ->
+                            runOnUiThread {
+                                dispatch("onProgress", JSONObject()
+                                    .put("progress", progress)
+                                    .put("detail", detail)
+                                    .toString())
+                            }
                         }
                     }
+                    editedBitmap?.recycle()
+                    editedBitmap = result.bitmap
+                    val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
+                    dispatch("onPhotoApplied", JSONObject()
+                        .put("dataUrl", preview)
+                        .put("look", selectedLook)
+                        .put("width", result.bitmap.width)
+                        .put("height", result.bitmap.height)
+                        .toString())
+                } catch (error: Exception) {
+                    dispatch("onError", JSONObject()
+                        .put("message", error.message ?: "Photo processing failed. Please try again.")
+                        .toString())
+                } finally {
+                    dispatch("onBusy", JSONObject().put("busy", false).toString())
                 }
-                editedBitmap?.recycle()
-                editedBitmap = result.bitmap
-                val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
-                dispatch("onPhotoApplied", JSONObject()
-                    .put("dataUrl", preview)
-                    .put("look", selectedLook)
-                    .put("width", result.bitmap.width)
-                    .put("height", result.bitmap.height)
-                    .toString())
-                dispatch("onBusy", JSONObject().put("busy", false).toString())
             }
         }
 
