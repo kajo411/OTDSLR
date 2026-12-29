@@ -6,6 +6,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.SegmentationMask
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
@@ -50,6 +52,7 @@ object SubjectRelight {
         }
 
         for (y in 0 until edited.height) {
+            currentCoroutineContext().ensureActive()
             source.getPixels(sourceRow, 0, source.width, 0, y, source.width, 1)
             edited.getPixels(editedRow, 0, edited.width, 0, y, edited.width, 1)
             val my = y.toFloat() * (mask.height - 1) / (edited.height - 1).coerceAtLeast(1)
