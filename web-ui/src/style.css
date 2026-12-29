@@ -899,3 +899,135 @@ button:disabled{opacity:.58;}
 .look-detail-note{color:rgba(255,255,255,.55);font-size:10px;line-height:1.4;text-align:center}
 .looks-view{padding-bottom:20px}
 @media(max-width:360px){.look-detail-card{padding:13px}.look-detail-head{flex-wrap:wrap}.look-detail-tag{font-size:7px}}
+
+
+/* Build 371 — precision pass: balanced Relight workspace and unified controls. */
+.relight-view{
+  width:100%;max-width:720px;margin:0 auto;padding:22px 0 24px;
+  display:flex;flex-direction:column;gap:16px;min-width:0;
+}
+.relight-view>.eyebrow{margin:0 0 -7px;}
+.relight-title{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;}
+.relight-title h1{font-size:clamp(34px,9vw,46px);line-height:1.02;letter-spacing:-1.8px;}
+.relight-title>span{max-width:112px;text-align:right;font-size:8px;letter-spacing:1.5px;line-height:1.45;padding-bottom:5px;color:#aaa79e;}
+.relight-view>.view-copy{max-width:560px;margin:-4px 0 0;font-size:12px;line-height:1.6;color:#b9b6ad;}
+.relight-preview{
+  width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:4/5;
+  margin:0;border-radius:20px;isolation:isolate;
+}
+.relight-preview .live-frame-stack{width:100%;height:100%;display:flex;align-items:center;justify-content:center;}
+.relight-preview .relight-live-frame{width:100%;height:100%;object-fit:contain;display:block;}
+.preview-overlay{z-index:2;inset:12px 12px auto;justify-content:flex-start;}
+.photo-state{display:inline-flex;align-items:center;min-height:30px;padding:7px 11px;font-size:8px;letter-spacing:.8px;color:#f1efe9;background:rgba(8,9,8,.78);border-color:rgba(255,255,255,.16);}
+.preview-compare{
+  position:absolute;z-index:4;left:50%;bottom:13px;transform:translateX(-50%);
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;
+  width:min(228px,calc(100% - 28px));padding:4px;border-radius:999px;
+  background:rgba(8,9,8,.84);border:1px solid rgba(255,255,255,.2);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  box-shadow:0 6px 22px rgba(0,0,0,.32);
+}
+.preview-compare .compare-segment{
+  width:100%;min-width:0;min-height:36px;padding:0 8px;
+  border:1px solid transparent;border-radius:999px;
+  display:flex;align-items:center;justify-content:center;
+  background:transparent;color:#c7c4bb;box-shadow:none;
+  font-size:9px;font-weight:700;letter-spacing:1px;line-height:1;
+}
+.preview-compare .compare-segment.active{
+  color:#171713;background:#e4e0d5;border-color:#f2eee4;
+}
+.preview-compare .compare-segment:active{transform:scale(.98);}
+.relight-workspace-card{
+  width:100%;min-width:0;display:flex;flex-direction:column;gap:15px;
+  padding:17px;border:1px solid rgba(255,255,255,.12);border-radius:19px;
+  background:rgba(22,23,21,.82);-webkit-backdrop-filter:blur(16px);
+  backdrop-filter:blur(16px);box-shadow:0 12px 32px rgba(0,0,0,.2);
+}
+.relight-card-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;min-width:0;}
+.relight-card-heading>div{min-width:0;flex:1;}
+.relight-card-heading .eyebrow{margin:0 0 5px;}
+.relight-card-heading h2{margin:0;color:#f0eee8;font-size:clamp(15px,4.3vw,18px);line-height:1.25;letter-spacing:-.25px;}
+.relight-card-heading>span{flex:none;color:#858279;font-size:8px;letter-spacing:1px;white-space:nowrap;}
+.relight-mode-picker{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+  width:100%;margin:0;
+}
+.relight-mode-option{
+  min-width:0;min-height:66px;padding:10px 7px!important;
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;
+  gap:5px!important;text-align:center;border-radius:13px!important;
+  background:rgba(255,255,255,.045)!important;border:1px solid rgba(255,255,255,.11)!important;
+  color:#e6e3db!important;box-shadow:none!important;
+}
+.relight-mode-option b{font-size:11px;line-height:1.2;font-weight:650;}
+.relight-mode-option small{font-size:9px;line-height:1.25;color:#aaa79f!important;overflow-wrap:anywhere;}
+.relight-mode-option.selected{
+  background:rgba(224,220,207,.13)!important;border-color:rgba(224,220,207,.55)!important;
+  box-shadow:inset 0 0 0 1px rgba(224,220,207,.12)!important;color:#fff!important;
+}
+.relight-mode-option.selected small{color:#d7d3c9!important;}
+.relight-analysis-summary{
+  display:grid;grid-template-columns:10px minmax(0,1fr);align-items:start;gap:10px;
+  padding:13px;border:1px solid rgba(255,255,255,.075);border-radius:13px;
+  background:rgba(255,255,255,.035);min-width:0;
+}
+.relight-analysis-summary>div{min-width:0;display:flex;flex-direction:column;gap:5px;}
+.relight-analysis-summary b{font-size:11px;line-height:1.35;color:#efede6;}
+.relight-analysis-summary small{font-size:10px;line-height:1.5;color:#b7b4ab;overflow-wrap:anywhere;}
+.analysis-indicator{width:8px;height:8px;margin-top:3px;border-radius:50%;background:#858279;box-shadow:0 0 0 3px rgba(255,255,255,.05);}
+.analysis-indicator.complete{background:#c9c4b5;box-shadow:0 0 0 3px rgba(201,196,181,.12);}
+.analysis-indicator.working{background:#d5cfbf;animation:relight-status-pulse 1s ease-in-out infinite alternate;}
+@keyframes relight-status-pulse{to{opacity:.45;transform:scale(.82)}}
+.auto-relight-button{
+  width:100%;min-height:48px;height:auto!important;padding:12px 14px!important;
+  display:flex;align-items:center;justify-content:center;gap:9px;
+  border-radius:14px!important;font-size:11px!important;letter-spacing:.15px;
+  white-space:normal;line-height:1.25;
+}
+.relight-empty-hint{margin:0;text-align:center;color:#aaa79f;font-size:10px;line-height:1.45;}
+.relight-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:0 2px;}
+.relight-footer>span{font-size:8px;letter-spacing:.75px;line-height:1.45;color:#aaa79f;overflow-wrap:anywhere;}
+.relight-footer>.app-button{min-height:38px;padding:0 13px!important;font-size:10px!important;border-radius:12px!important;white-space:nowrap;}
+/* One calm accent system across all action types; no family-specific button colors. */
+.app-button.main-action,.app-button.main-action.family-hasselblad,
+.app-button.main-action.family-nikon,.app-button.main-action.family-leica{
+  color:#171713!important;background:#dedacf!important;border:1px solid #f0ece2!important;
+  box-shadow:0 5px 16px rgba(0,0,0,.18)!important;
+}
+.app-button.secondary-action,.app-button.preview-action,.app-button.icon-button{
+  color:#e4e1d9!important;background:rgba(35,36,33,.78)!important;
+  border:1px solid rgba(255,255,255,.14)!important;box-shadow:none!important;
+}
+.app-button.main-action:disabled,.app-button.secondary-action:disabled{filter:none!important;}
+/* More legible Look explanations with predictable reading rhythm. */
+.look-detail-card{gap:14px;padding:18px;background:rgba(23,24,22,.88);border-color:rgba(255,255,255,.14);}
+.look-detail-head{align-items:center;}
+.look-detail-head h2{font-size:clamp(19px,5.2vw,23px);line-height:1.22;}
+.look-detail-copy{font-size:13px;line-height:1.72;color:#e0ddd5;letter-spacing:.02px;}
+.look-source{gap:7px;padding-top:12px;}
+.look-source>span{font-size:8px;letter-spacing:1.2px;color:#aaa79f;}
+.look-source a,.look-source b{font-size:11px;line-height:1.55;color:#e0ddd5;}
+.look-detail-tag{background:rgba(255,255,255,.045);color:#d2cfc6;}
+.look-detail-apply{min-height:48px;}
+@media(max-width:390px){
+  .relight-view{gap:13px;padding-top:17px;}
+  .relight-preview{aspect-ratio:3/4;}
+  .relight-workspace-card{padding:14px;gap:12px;}
+  .relight-mode-picker{gap:6px;}
+  .relight-mode-option{min-height:62px;padding:8px 4px!important;}
+  .relight-mode-option b{font-size:10px;}
+  .relight-mode-option small{font-size:8px;}
+  .relight-card-heading h2{font-size:15px;}
+  .preview-compare{bottom:10px;width:min(216px,calc(100% - 22px));}
+}
+@media(max-width:340px){
+  .relight-title h1{font-size:32px;}
+  .relight-footer{grid-template-columns:minmax(0,1fr);}
+  .relight-footer>.app-button{width:100%;}
+  .look-detail-head{align-items:flex-start;flex-wrap:wrap;}
+}
+@media(prefers-reduced-motion:reduce){
+  .analysis-indicator.working{animation:none;}
+  .preview-compare .compare-segment{transition:none!important;}
+}
