@@ -1,6 +1,8 @@
 package com.kajo.otdslr
 
 import android.content.ContentValues
+import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.graphics.Bitmap
@@ -64,32 +66,76 @@ class MainActivity : ComponentActivity() {
     private var debugLogFile: File? = null
     private var publicDebugLogUri: Uri? = null
 
-    private val photoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) {
-            logDebug("PHOTO_PICKER", "Picker cancelled")
+    private val galleryPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode != RESULT_OK || uri == null) {
+            logDebug("PHOTO_PICKER", "Gallery picker cancelled or returned no image")
             dispatch("onPhotoCancelled", "null")
-            return@registerForActivityResult
+        } else {
+            logDebug("PHOTO_PICKER", "Gallery returned URI; decoding started")
+            handlePickedPhoto(uri)
         }
+    }
+
+    private fun handlePickedPhoto(uri: Uri) {
         scope.launch {
             dispatch("onBusy", JSONObject().put("busy", true).toString())
-            logDebug("PHOTO_PICKER", "Selected URI received; decoding started")
-            val decoded = withContext(Dispatchers.IO) { decodePhoto(uri) }
-            logDebug("PHOTO_DECODE", if (decoded == null) "Decode failed" else "Decoded ${decoded.width}x${decoded.height}")
-            if (decoded == null) {
+            try {
+                val decoded = withContext(Dispatchers.IO) { decodePhoto(uri) }
+                logDebug("PHOTO_DECODE", if (decoded == null) "Decode failed" else "Decoded ${decoded.width}x${decoded.height}")
+                if (decoded == null) {
+                    dispatch("onError", JSONObject().put("message", "Couldn't open this photo. Try another image.").toString())
+                } else {
+                    originalBitmap?.recycle()
+                    editedBitmap?.recycle()
+                    originalBitmap = decoded
+                    editedBitmap = null
+                    val preview = withContext(Dispatchers.IO) { bitmapDataUrl(decoded, 2048, 88) }
+                    dispatch("onPhotoSelected", JSONObject()
+                        .put("dataUrl", preview)
+                        .put("width", decoded.width)
+                        .put("height", decoded.height)
+                        .toString())
+                }
+            } catch (error: Exception) {
+                logDebug("PHOTO_DECODE_ERROR", "${error.javaClass.simpleName}: ${error.message}")
+                android.util.Log.e("OTDSLR", "Could not load selected photo", error)
                 dispatch("onError", JSONObject().put("message", "Couldn't open this photo. Try another image.").toString())
-            } else {
-                originalBitmap?.recycle()
-                editedBitmap?.recycle()
-                originalBitmap = decoded
-                editedBitmap = null
-                val preview = withContext(Dispatchers.IO) { bitmapDataUrl(decoded, 2048, 88) }
-                dispatch("onPhotoSelected", JSONObject()
-                    .put("dataUrl", preview)
-                    .put("width", decoded.width)
-                    .put("height", decoded.height)
-                    .toString())
+            } finally {
+                dispatch("onBusy", JSONObject().put("busy", false).toString())
             }
-            dispatch("onBusy", JSONObject().put("busy", false).toString())
+        }
+    }
+
+    private fun launchGalleryPicker() {
+        val galleryIntent = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+            type = "image/*"
+        }
+        try {
+            logDebug("PHOTO_PICKER", "Launching chooser for installed gallery apps")
+            galleryPicker.launch(Intent.createChooser(galleryIntent, "Choose a gallery app"))
+        } catch (error: ActivityNotFoundException) {
+            logDebug("PHOTO_PICKER_FALLBACK", "No ACTION_PICK gallery handler; trying ACTION_GET_CONTENT")
+            launchGetContentFallback()
+        } catch (error: Exception) {
+            logDebug("PHOTO_PICKER_ERROR", "${error.javaClass.simpleName}: ${error.message}")
+            android.util.Log.e("OTDSLR", "Gallery picker launch failed", error)
+            launchGetContentFallback()
+        }
+    }
+
+    private fun launchGetContentFallback() {
+        try {
+            val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            galleryPicker.launch(Intent.createChooser(fallback, "Choose a photo"))
+            logDebug("PHOTO_PICKER", "ACTION_GET_CONTENT fallback launched")
+        } catch (error: Exception) {
+            logDebug("PHOTO_PICKER_ERROR", "Fallback failed: ${error.javaClass.simpleName}: ${error.message}")
+            android.util.Log.e("OTDSLR", "Photo picker fallback failed", error)
+            dispatch("onError", JSONObject().put("message", "No photo gallery app is available on this device.").toString())
         }
     }
 
@@ -256,9 +302,11 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun choosePhoto() {
-            logDebug("PHOTO_PICKER", "Choose photo requested")
+            logDebug("PHOTO_PICKER", "Choose photo requested from React")
+            // Defer until the JavaScript bridge callback has returned to avoid
+            // launching an ActivityResult contract from the bridge thread.
             runOnUiThread {
-                photoPicker.launch(arrayOf("image/*"))
+                webView?.post { launchGalleryPicker() } ?: launchGalleryPicker()
             }
         }
 
