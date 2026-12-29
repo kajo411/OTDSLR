@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -183,6 +184,9 @@ class MainActivity : ComponentActivity() {
                 Column(modifier = Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("OTDSLR", color = Color.White)
                     Text(startupMessage.value, color = Color.LightGray)
+                    Button(onClick = { copyDebugLogToClipboard() }) {
+                        Text("COPY DEBUG LOG")
+                    }
                 }
             }
             }
@@ -218,9 +222,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun getDebugLog(): String = buildDebugLog()
 
         @JavascriptInterface fun copyDebugLog() {
-            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("OTDSLR Debug Log", buildDebugLog()))
-            logDebug("DEBUG", "Log copied to clipboard")
+            copyDebugLogToClipboard()
         }
 
         @JavascriptInterface fun choosePhoto() {
@@ -327,6 +329,12 @@ class MainActivity : ComponentActivity() {
 
     private fun buildDebugLog(): String = synchronized(debugLock) {
         "OTDSLR DEBUG LOG\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n\n" + debugLines.joinToString("\n")
+    }
+
+    private fun copyDebugLogToClipboard() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("OTDSLR Debug Log", buildDebugLog()))
+        logDebug("DEBUG", "Log copied to clipboard")
     }
 
     private fun dispatch(name: String, json: String) {
