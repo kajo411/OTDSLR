@@ -33,7 +33,7 @@ object PhotoSceneAnalyzer {
         val signals = analyzeSignals(bitmap)
         val labels = signals.labels
         val lowLight = signals.averageLuminance < 0.24f
-        val mostlyMonochrome = signals.averageChroma < 0.045f
+        // Monochrome is never selected automatically; it is a manual user action.
         val portrait = labels.any { it in setOf("person", "face", "human", "people") }
         val landscape = labels.any {
             it in setOf(
@@ -44,7 +44,6 @@ object PhotoSceneAnalyzer {
         }
 
         val look = when {
-            mostlyMonochrome -> "LEICA_MONOCHROM"
             portrait -> "LEICA_PORTRAIT"
             lowLight -> "LEICA_NIGHT"
             landscape -> "LEICA_LANDSCAPE"
@@ -63,7 +62,6 @@ object PhotoSceneAnalyzer {
             else -> "Natural-light"
         }
         val sceneType = when {
-            mostlyMonochrome -> "monochrome photo"
             portrait -> "portrait"
             landscape -> "landscape or outdoor scene"
             else -> "general scene"
