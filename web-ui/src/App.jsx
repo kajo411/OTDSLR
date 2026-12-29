@@ -226,7 +226,7 @@ function App() {
   }
   function handleRelightChange(event) {
     if (!hasPhoto || busy) return;
-    const value = Number(event.target.value);
+    const value = Math.round(Number(event.target.value) / 10) * 10;
     relightValue.current = value;
     relightPendingValue.current = value;
     setRelight(value);
@@ -334,11 +334,11 @@ function App() {
             <Icon name={relightAnalyzing ? "sparkle" : relightAnalyzed ? "refresh" : "photo"}/>{relightAnalyzing ? "Analyzing…" : relightAnalyzed ? "Re-analyze" : "Analyze photo"}
           </GlassButton>
         </section>
-        {relightAnalyzed && relightMask && <div className="relight-mask-legend"><span><i className="mask-need"/>Needs relight</span><span><i className="mask-good"/>Light is balanced</span><small>AI SUBJECT MASK</small></div>}
+        {relightAnalyzed && relightMask && <div className="relight-mask-legend"><span><i className="mask-need"/>Fill-light zone</span><span><i className="mask-good"/>Light is balanced</span><small>AI SUBJECT MASK</small></div>}
         <section className={"relight-panel relight-control-card " + (!relightAnalyzed ? "relight-locked" : "")}>
           <div className="relight-heading"><div><p className="eyebrow">DSLR FILL FLASH</p><h2>Dynamic Relight</h2><small>Natural subject fill · Soft light falloff</small></div><strong>{relight}%</strong></div>
           <div className="relight-scale"><span>0 · Original</span><span>50 · Fill flash</span><span>100 · Max</span></div>
-          <input className="relight-slider" type="range" min="0" max="100" step="1" value={relight} onChange={handleRelightChange} onPointerUp={finishRelightChange} onPointerCancel={finishRelightChange} onKeyUp={finishRelightChange} aria-label="Dynamic relight strength" disabled={!hasPhoto || !relightAnalyzed || busy || relightAnalyzing}/>
+          <input className="relight-slider" type="range" min="0" max="100" step="10" value={relight} onChange={handleRelightChange} onPointerUp={finishRelightChange} onPointerCancel={finishRelightChange} onKeyUp={finishRelightChange} aria-label="Dynamic relight strength" disabled={!hasPhoto || !relightAnalyzed || busy || relightAnalyzing}/>
           <p className="relight-help">{relightAnalyzed ? "Drag the light point over the photo. All changes render from the untouched original." : "Analyze the photo to unlock light positioning and controls."}</p>
         </section>
         <section className={"relight-panel advanced-light-card " + (!relightAnalyzed ? "relight-locked" : "")}>
