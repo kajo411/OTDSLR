@@ -130,7 +130,11 @@ object ImageEnhancer {
         }
         onProgress(0.49f, "Building highlight recovery and tone curve")
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val row = IntArray(source.width)
+        // Process in small row tiles: fewer Bitmap/JNI crossings than one call
+        // per row, without allocating a full-frame second pixel buffer.
+        val tileHeight = 24
+        val pixelTile = IntArray(source.width * tileHeight)
+        val outputTile = IntArray(source.width * tileHeight)
         // Precompute horizontal lookup coordinates once; avoid integer division
         // for every full-resolution pixel in the main rendering loop.
         val mapXLookup = IntArray(source.width) { x ->
@@ -150,12 +154,16 @@ object ImageEnhancer {
             else -> "Applying Leica natural color profile"
         }
 
-        for (y in 0 until source.height) {
-            source.getPixels(row, 0, source.width, 0, y, source.width, 1)
-            val mapY = mapYLookup[y]
-            val localMapOffset = mapY * localLuma.width
-            for (x in row.indices) {
-                val pixel = row[x]
+        for (tileTop in 0 until source.height step tileHeight) {
+            val tileRows = min(tileHeight, source.height - tileTop)
+            source.getPixels(pixelTile, 0, source.width, 0, tileTop, source.width, tileRows)
+            for (tileY in 0 until tileRows) {
+                val y = tileTop + tileY
+                val rowOffset = tileY * source.width
+                val mapY = mapYLookup[y]
+                val localMapOffset = mapY * localLuma.width
+                for (x in 0 until source.width) {
+                    val pixel = pixelTile[rowOffset + x]
                 val alpha = Color.alpha(pixel)
                 var r = redLut[Color.red(pixel)]
                 var g = greenLut[Color.green(pixel)]
@@ -314,13 +322,12 @@ object ImageEnhancer {
                     g = gray
                     b = gray
                 }
-                row[x] = Color.argb(alpha, r, g, b)
+                    outputTile[rowOffset + x] = Color.argb(alpha, r, g, b)
+                }
             }
-            output.setPixels(row, 0, source.width, 0, y, source.width, 1)
-            if (y % 24 == 0 || y == source.height - 1) {
-                val fraction = (y + 1f) / source.height.coerceAtLeast(1)
-                onProgress(0.52f + fraction * 0.43f, profileStage)
-            }
+            output.setPixels(outputTile, 0, source.width, 0, tileTop, source.width, tileRows)
+            val fraction = (tileTop + tileRows).toFloat() / source.height.coerceAtLeast(1)
+            onProgress(0.52f + fraction * 0.43f, profileStage)
         }
         // Skip the extra full-resolution sharpening pass. It doubled pixel
         // traversal time on large phone photos and could exaggerate halos.
