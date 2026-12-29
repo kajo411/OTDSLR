@@ -3,7 +3,14 @@ import React, { Component, useEffect, useRef, useState } from "react";
 const LOOKS = [
   ["Auto", "Reads the scene and chooses a balanced camera profile automatically."], ["Natural", "True-to-life color, gentle contrast, and preserved skin tones."], ["Portrait", "Soft, flattering tones with natural-looking subject separation."],
   ["Night", "Tames bright lights while keeping shadows and night atmosphere."], ["Landscape", "Rich outdoor color with clear detail and balanced greens."], ["Monochrom", "Timeless black and white with controlled tonal contrast."],
-  ["CCD", "A nostalgic compact-digital character with crisp color."], ["Flash", "Direct-flash-inspired contrast and bright, lively tones."], ["Y2K", "Playful early-digital color with a warm retro mood."]
+  ["CCD", "A nostalgic compact-digital character with crisp color."], ["Flash", "Direct-flash-inspired contrast and bright, lively tones."], ["Y2K", "Playful early-digital color with a warm retro mood."],
+  ["Hasselblad", "A family of medium-format-inspired color profiles with refined natural color and tonal depth."]
+];
+const HASSELBLAD_TYPES = [
+  ["HASSELBLAD_NATURAL_COLOR", "Natural Color", "Balanced, refined color with gentle contrast and lifelike skin tones."],
+  ["HASSELBLAD_PORTRAIT", "Portrait", "Soft skin-friendly color, calm highlights and elegant tonal separation."],
+  ["HASSELBLAD_LANDSCAPE", "Landscape", "Rich yet controlled greens and blues with deeper atmospheric contrast."],
+  ["HASSELBLAD_BW", "Black & White", "Clean monochrome with smooth highlights and sculpted shadows."]
 ];
 
 function log(level, message) {
@@ -71,6 +78,7 @@ function App() {
   const [toast, setToast] = useState("");
   const [debugOpen, setDebugOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hasselbladOpen, setHasselbladOpen] = useState(false);
   const [glassPulse, setGlassPulse] = useState(0);
   const [debugText, setDebugText] = useState("");
   const [bridgeReady, setBridgeReady] = useState(false);
@@ -96,7 +104,11 @@ function App() {
   const lookScrollAnchor = useRef(0);
   const hasPhoto = !!original;
   const currentImage = showOriginal || !edited ? original : edited;
-  const activeLook = LOOKS.find(item => item[0] === look) || LOOKS[0];
+  const activeLook = HASSELBLAD_TYPES.find(item => item[0] === look)
+    ? ["Hasselblad · " + HASSELBLAD_TYPES.find(item => item[0] === look)[1],
+       HASSELBLAD_TYPES.find(item => item[0] === look)[2]]
+    : (LOOKS.find(item => item[0] === look) || LOOKS[0]);
+  const isHasselbladSelected = look.startsWith("HASSELBLAD_");
 
   useEffect(() => { try { localStorage.setItem("otdslr.selectedLook", look); } catch (_) {} }, [look]);
 
@@ -276,7 +288,7 @@ function App() {
     setDebugOpen(true);
   }
   function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setEdited(""); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
-  function selectLook(value) { cancelRelightPreview(); native("clearRelightBase"); setLook(value); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
+  function selectLook(value) { cancelRelightPreview(); native("clearRelightBase"); setLook(value); setHasselbladOpen(false); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
       const a = event.touches[0], b = event.touches[1];
@@ -310,7 +322,7 @@ function App() {
         </div>
         <div className="look-section">
           <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
-          <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + (look === item[0] ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
+          <div className="look-strip" data-no-tab-swipe onScroll={handleLookScroll}>{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + ((item[0] === "Hasselblad" ? isHasselbladSelected : look === item[0]) ? "selected glass-selected-" + (glassPulse % 2) : "")} onClick={() => item[0] === "Hasselblad" ? setHasselbladOpen(true) : selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
           <div className="look-caption"><span>{activeLook[1]}</span><span>SUBTLE · NATURAL · DETAIL PRESERVED</span></div>
         </div>
         {busy && <div className="progress-block"><div className="progress-track"><i style={{width: Math.max(2, progress * 100) + "%"}}/></div><div><span>{progressText}</span><b>{Math.round(progress * 100)}%</b></div></div>}
@@ -341,7 +353,7 @@ function App() {
         </section>
         <div className="relight-footer"><span>{!hasPhoto ? "ADD A PHOTO TO START" : relightAnalyzing ? "AI LIGHTING ANALYSIS IN PROGRESS" : "NATURAL FILL · ORIGINAL DETAIL PRESERVED"}</span><GlassButton className="secondary-action" disabled={!hasPhoto || busy || relightAnalyzing} onClick={resetPhoto}>Reset photo</GlassButton></div>
       </section>}
-      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>09</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + (look === item[0] ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{look === item[0] ? <><Icon name="check"/> SELECTED</> : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
+      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><div className="looks-heading"><h1>Find your<br/><em>signature look.</em></h1><div className="preset-counter" key={glassPulse}><strong>10</strong><span>PRESETS</span></div></div><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-carousel" data-no-tab-swipe onScroll={handleLookScroll} aria-label="Camera look presets">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + ((item[0] === "Hasselblad" ? isHasselbladSelected : look === item[0]) ? "chosen glass-selected-" + (glassPulse % 2) : "")} onClick={() => {if(item[0] === "Hasselblad"){setHasselbladOpen(true);}else{selectLook(item[0]);setTab("Edit");}}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span><span className="catalog-footer">{(item[0] === "Hasselblad" ? isHasselbladSelected : look === item[0]) ? <><Icon name="check"/> SELECTED</> : item[0] === "Hasselblad" ? "CHOOSE TYPE" : "TAP TO USE"}</span></GlassButton>)}</div><p className="carousel-hint">SWIPE SIDEWAYS TO EXPLORE ALL PRESETS</p></section>}
       {tab === "Export" && <section className="export-view"><p className="eyebrow">04 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
     </section>
     <nav className="bottom-nav">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
@@ -361,6 +373,13 @@ function App() {
           <GlassButton className="secondary-action" onClick={() => {setMenuOpen(false);navigateTo("Looks");}}>Explore looks</GlassButton>
           <GlassButton className="main-action" onClick={() => {setMenuOpen(false);openDebug();}}>Debug log</GlassButton>
         </div>
+      </section>
+    </div>}
+    {hasselbladOpen && <div className="modal-backdrop hasselblad-backdrop" onClick={() => setHasselbladOpen(false)}>
+      <section className="hasselblad-menu" onClick={event => event.stopPropagation()}>
+        <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>Hasselblad</h2></div><GlassButton className="icon-button" onClick={() => setHasselbladOpen(false)} aria-label="Close Hasselblad types"><Icon name="close"/></GlassButton></div>
+        <p className="hasselblad-intro">Choose the character you want to apply. Each type is a separate, non-stacking color profile.</p>
+        <div className="hasselblad-type-list">{HASSELBLAD_TYPES.map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
       </section>
     </div>}
     {toast && <div className="toast-message">{toast}</div>}
