@@ -292,13 +292,11 @@ object ImageEnhancer {
                 val delta = (signedDetail * pixelStrength * mask).coerceIn(-9f, 9f)
 
                 outRow[x] = if (abs(delta) > 0.15f) {
-                    val adjusted = (lum + delta).roundToInt().coerceIn(0, 255)
-                    val channelDelta = adjusted - lum
                     Color.argb(
                         Color.alpha(center),
-                        (Color.red(center) + channelDelta).roundToInt().coerceIn(0, 255),
-                        (Color.green(center) + channelDelta).roundToInt().coerceIn(0, 255),
-                        (Color.blue(center) + channelDelta).roundToInt().coerceIn(0, 255)
+                        (Color.red(center) + delta).roundToInt().coerceIn(0, 255),
+                        (Color.green(center) + delta).roundToInt().coerceIn(0, 255),
+                        (Color.blue(center) + delta).roundToInt().coerceIn(0, 255)
                     )
                 } else center
             }
