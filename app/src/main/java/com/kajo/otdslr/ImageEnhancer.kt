@@ -9,6 +9,7 @@ import android.graphics.Paint
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.pow
 
 /**
  * Fast one-pass Lightroom-inspired auto grade with one Leica-inspired look.
@@ -25,7 +26,7 @@ object ImageEnhancer {
 
     fun enhance(source: Bitmap, look: String, prompt: String = ""): Bitmap {
         val stats = analyze(source)
-        val exposureGain = (2.0.powSafe(stats.exposure)).coerceIn(0.78f, 1.28f)
+        val exposureGain = (2.0.pow(stats.exposure.toDouble()).toFloat()).coerceIn(0.78f, 1.28f)
         val contrast = 1.045f
         val saturation = 0.965f
         val warmth = 0.006f
@@ -96,18 +97,10 @@ object ImageEnhancer {
         val avgB = (blue / n).coerceAtLeast(0.04)
         val neutral = (avgR + avgG + avgB) / 3.0
         // Restrained gray-world correction; never aggressively neutralize scene lighting.
-        val redGain = (neutral / avgR).toFloat().powSafe(0.12f).coerceIn(0.97f, 1.03f)
-        val greenGain = (neutral / avgG).toFloat().powSafe(0.12f).coerceIn(0.97f, 1.03f)
-        val blueGain = (neutral / avgB).toFloat().powSafe(0.12f).coerceIn(0.97f, 1.03f)
+        val redGain = (neutral / avgR).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
+        val greenGain = (neutral / avgG).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
+        val blueGain = (neutral / avgB).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
         return AutoStats(exposure, redGain, greenGain, blueGain)
     }
 
-    private fun Double.powSafe(power: Float): Float =
-        kotlin.math.pow(power.toDouble()).toFloat()
-
-    private fun Double.powSafe(power: Double): Float =
-        kotlin.math.pow(power).toFloat()
-
-    private fun Double.powSafe(exponent: Float): Float =
-        this.powSafe(exponent.toDouble())
 }
