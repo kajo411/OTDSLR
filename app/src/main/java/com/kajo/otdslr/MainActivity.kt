@@ -147,16 +147,16 @@ private fun OtdslrEditor(
     suspend fun processPhoto(bitmap: Bitmap) {
         val decision = PhotoSceneAnalyzer.analyze(bitmap)
         analysis = decision
-        status = "Applying \${decision.look} to your \${decision.scene.lowercase()}…"
+        status = "Applying ${decision.look} to your ${decision.scene.lowercase()}…"
         val result = withContext(Dispatchers.Default) {
             LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt)
         }
         enhanced = result.bitmap
         showOriginal = false
         status = if (result.personBokehApplied) {
-            "Done · \${decision.look} look · subject separation applied"
+            "Done · ${decision.look} look · subject separation applied"
         } else {
-            "Done · \${decision.look} look selected automatically"
+            "Done · ${decision.look} look selected automatically"
         }
     }
 
@@ -231,7 +231,7 @@ private fun OtdslrEditor(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                if (showOriginal) "ORIGINAL" else "AUTO • \${analysis?.look ?: "DSLR"}",
+                                if (showOriginal) "ORIGINAL" else "AUTO • ${analysis?.look ?: "DSLR"}",
                                 Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                                 color = Color.White, style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold
@@ -344,7 +344,7 @@ private fun OtdslrEditor(
 
             if (analysis != null) {
                 Spacer(Modifier.height(10.dp))
-                Text("\${analysis?.scene ?: "AUTO"}  ·  \${analysis?.look ?: "AUTO"}",
+                Text("${analysis?.scene ?: "AUTO"}  ·  ${analysis?.look ?: "AUTO"}",
                     color = Gold, style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold)
                 Text(analysis?.reason.orEmpty(), color = Muted,
