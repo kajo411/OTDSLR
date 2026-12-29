@@ -229,3 +229,6 @@
 .nav-item{min-width:0;text-align:center;}
 .nav-symbol{width:24px;height:21px;display:grid;place-items:center;line-height:1;}
 @media(max-width:380px){.profile-family-menu{padding:18px 13px 14px}.hasselblad-type{grid-template-columns:42px minmax(0,1fr) 58px;gap:9px;padding:9px}.hasselblad-type-swatch{width:42px;height:42px}.hasselblad-type-action{width:58px;font-size:6px}}
+
+/* Keep the profile sheet inside the fixed app viewport rather than a clipped fixed child. */
+.profile-family-backdrop{position:absolute;inset:0;}
