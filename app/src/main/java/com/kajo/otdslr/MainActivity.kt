@@ -436,7 +436,7 @@ private fun OtdslrEditor(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
-                ) { Text("MONOCHROME", fontWeight = FontWeight.Bold) }
+                ) { Text("LEICA SIGNATURE BW", fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
