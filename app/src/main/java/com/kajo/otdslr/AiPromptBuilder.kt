@@ -86,7 +86,7 @@ object AiPromptBuilder {
             rather than inventing it.
 
             CAMERA CHARACTER:
-            \${cameraStyle}
+            ${cameraStyle}
             Apply the selected camera-inspired rendering as a restrained color and
             tonal treatment, not as a filter that overrides scene realism.
 
