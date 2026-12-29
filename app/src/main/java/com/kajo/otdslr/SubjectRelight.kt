@@ -26,6 +26,11 @@ object SubjectRelight {
     private var cachedMask: MaskData? = null
     private var cachedScene: SceneProfile? = null
 
+    data class AutoSettings(
+        val strength: Float, val lightX: Float, val lightY: Float,
+        val softness: Float, val falloff: Float, val ambientBalance: Float
+    )
+
     private data class MaskData(val width: Int, val height: Int, val values: FloatArray)
     private data class SceneProfile(
         val averageLuma: Float,
@@ -219,6 +224,34 @@ object SubjectRelight {
         }
     }
 
+    /** Derive restrained subject-centered fill-light settings from the analyzed scene. */
+    fun autoSettings(source: Bitmap): AutoSettings {
+        val (mask, scene) = synchronized(cacheLock) {
+            if (cachedSource.get() === source) cachedMask to cachedScene else null to null
+        }
+        val subjectLuma = scene?.subjectLuma ?: scene?.averageLuma ?: 0.48f
+        val backgroundLuma = scene?.backgroundLuma ?: scene?.averageLuma ?: 0.48f
+        val backlight = (backgroundLuma - subjectLuma).coerceIn(0f, 0.65f)
+        val shadowNeed = (0.54f - subjectLuma).coerceIn(0f, 0.48f)
+        val strength = (0.30f + shadowNeed * 0.62f + backlight * 0.42f).coerceIn(0.28f, 0.78f)
+        var centerX = 0.5f
+        var centerY = 0.43f
+        if (mask != null && mask.values.isNotEmpty()) {
+            var weightSum = 0f; var xSum = 0f; var ySum = 0f
+            for (y in 0 until mask.height step 3) for (x in 0 until mask.width step 3) {
+                val w = mask.values[y * mask.width + x].coerceIn(0f, 1f)
+                weightSum += w
+                xSum += x.toFloat() / (mask.width - 1).coerceAtLeast(1) * w
+                ySum += y.toFloat() / (mask.height - 1).coerceAtLeast(1) * w
+            }
+            if (weightSum > 0.5f) {
+                centerX = (xSum / weightSum).coerceIn(0.05f, 0.95f)
+                centerY = (ySum / weightSum).coerceIn(0.08f, 0.90f)
+            }
+        }
+        return AutoSettings(strength, centerX, centerY, 0.78f, 0.38f, 0.58f)
+    }
+
     suspend fun apply(source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null, lightX: Float = 0.5f, lightY: Float = 0.43f, softness: Float = 0.58f, falloff: Float = 0.54f, ambientBalance: Float = 0.35f): Bitmap? {
         val amount = strength.coerceIn(0f, 1f)
         val lightCenterX = lightX.coerceIn(0.05f, 0.95f)
@@ -395,16 +428,20 @@ object SubjectRelight {
                     val backgroundProtection = if (mask != null) (0.10f + 0.90f * person) else 1f
                     val exposureNeed = (0.72f + scene.shadowRatio * 0.55f - scene.highlightRatio * 0.42f)
                         .coerceIn(0.48f, 1.12f)
+                    // Shadow-first fill with a soft highlight shoulder to avoid a pasted-on flash look.
                     val recovery = amount * sceneFill * exposureNeed * flashField * backgroundProtection *
-                        ambientProtection * highlightProtection * (0.56f * shadowWeight + 0.24f * midtoneWeight)
-                    val targetLuma = (luma + (1f - luma) * recovery).coerceIn(0f, 0.985f)
-                    val gain = if (luma > 0.012f) (targetLuma / luma).coerceIn(1f, 1.72f) else 1f + recovery * 1.35f
-
+                        ambientProtection * highlightProtection * (0.58f * shadowWeight + 0.19f * midtoneWeight)
+                    val highlightShoulder = 1f - smoothStep(0.66f, 0.98f, luma) * 0.72f
+                    val restrainedRecovery = recovery * highlightShoulder
+                    val targetLuma = (luma + (1f - luma) * restrainedRecovery).coerceIn(0f, 0.975f)
+                    val gain = if (luma > 0.012f) (targetLuma / luma).coerceIn(1f, 1.48f) else 1f + restrainedRecovery * 1.12f
+                    val tonalBlend = (0.88f + shadowWeight * 0.12f).coerceIn(0.88f, 1f)
+                    val finalGain = 1f + (gain - 1f) * tonalBlend
                     outputTile[rowOffset + x] = Color.argb(
                         Color.alpha(pixel),
-                        (r * gain).coerceIn(0f, 255f).roundToInt(),
-                        (g * gain).coerceIn(0f, 255f).roundToInt(),
-                        (b * gain).coerceIn(0f, 255f).roundToInt()
+                        (r * finalGain).coerceIn(0f, 255f).roundToInt(),
+                        (g * finalGain).coerceIn(0f, 255f).roundToInt(),
+                        (b * finalGain).coerceIn(0f, 255f).roundToInt()
                     )
                 }
             }
