@@ -371,7 +371,7 @@ private fun OtdslrEditor(
                                     append("\n\nApply natural depth-aware background blur at " + (bokehStrength * 100).toInt() + "% strength. Keep the subject sharp and unchanged.")
                                 }
                             }
-                            val result = editPhoto(source, prompt)
+                            val result = withContext(Dispatchers.IO) { editPhoto(source, prompt) }
                             enhanced = result
                             showOriginal = false
                             status = "Cloud AI edit complete • $selectedLook look"
