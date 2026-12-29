@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,6 +146,7 @@ private fun OtdslrEditor(
     var isProcessing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Choose a photo to begin") }
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && !isProcessing) scope.launch {
@@ -287,6 +290,9 @@ private fun OtdslrEditor(
                     }
                 }
             }
+
+            Spacer(Modifier.height(18.dp))
+            AiPromptCard(look = selectedLook, onCopy = { clipboard.setText(AnnotatedString(it)) })
 
             Spacer(Modifier.height(18.dp))
             Surface(
