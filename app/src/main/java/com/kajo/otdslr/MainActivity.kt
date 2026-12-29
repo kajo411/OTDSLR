@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -192,7 +193,7 @@ private fun OtdslrEditor(
                         "ONE TAP PHOTO STUDIO",
                         style = MaterialTheme.typography.labelSmall,
                         color = Gold,
-                        letterSpacing = androidx.compose.ui.unit.TextUnit(1.6f, androidx.compose.ui.unit.TextUnitType.Sp)
+                        letterSpacing = 1.6.sp
                     )
                 }
                 Surface(shape = CircleShape, color = PanelRaised) {
