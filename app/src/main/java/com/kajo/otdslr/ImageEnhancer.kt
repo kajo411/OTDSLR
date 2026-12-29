@@ -35,6 +35,7 @@ object ImageEnhancer {
         onProgress: (Float, String) -> Unit = { _, _ -> }
     ): Bitmap {
         val profile = look.uppercase()
+        val natural = profile == "NATURAL" || profile == "LEICA_NATURAL"
         val portrait = profile == "LEICA_PORTRAIT"
         val night = profile == "LEICA_NIGHT"
         val landscape = profile == "LEICA_LANDSCAPE"
@@ -77,6 +78,7 @@ object ImageEnhancer {
         // is already well exposed. These are restrained creative grades, not
         // vendor camera profiles.
         val contrast = when {
+            natural -> 1.025f
             portrait -> 1.035f
             night -> 1.075f
             landscape -> 1.085f
@@ -100,6 +102,7 @@ object ImageEnhancer {
         val saturationBase = when {
             monochrom -> 0f
             hasselbladBw -> 0f
+            natural -> 1.00f
             hasselbladPortrait -> 1.015f
             hasselbladLandscape -> 1.105f
             hasselblad -> 1.025f
@@ -118,6 +121,7 @@ object ImageEnhancer {
         val saturation = if (monochromeOutput) 0f else
             (saturationBase + (0.24f - sceneChroma) * 0.12f).coerceIn(0.96f, 1.24f)
         val shadowLift = when {
+            natural -> 0.007f
             portrait -> 0.008f
             night -> 0.012f
             landscape -> 0.006f
@@ -134,6 +138,7 @@ object ImageEnhancer {
             else -> 0.007f
         }
         val highlightRollOff = when {
+            natural -> 0.060f
             portrait -> 0.045f
             night -> 0.075f
             landscape -> 0.055f
@@ -151,6 +156,7 @@ object ImageEnhancer {
             else -> 0.050f
         }
         val warmth = when {
+            natural -> 0.00005f
             portrait -> 0.00045f
             night -> 0.0002f
             landscape -> 0.00015f
@@ -176,6 +182,7 @@ object ImageEnhancer {
         // around lamps. It is used only to reduce excess light, never to sharpen.
         val localLuma = buildLocalLumaMap(source)
         val flareStrength = when {
+            natural -> 0.06f
             night -> 0.14f
             landscape -> 0.10f
             portrait -> 0.08f
@@ -197,6 +204,7 @@ object ImageEnhancer {
             (y * localLuma.height / source.height).coerceIn(0, localLuma.height - 1)
         }
         val profileStage = when (profile) {
+            "NATURAL" -> "Applying Natural camera color profile"
             "LEICA_PORTRAIT" -> "Applying Leica portrait color profile"
             "DIGICAM_CCD" -> "Applying CCD digicam color response"
             "DIGICAM_FLASH" -> "Applying direct-flash digicam look"
@@ -265,6 +273,7 @@ object ImageEnhancer {
                 val gradeShadowWeight = ((0.62f - gradeLuma) / 0.62f).coerceIn(0f, 1f)
                 val gradeHighlightWeight = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
                 val warmHighlight = when {
+                    natural -> 0.08f
                     portrait -> 0.38f
                     digicamY2k -> 5.0f
                     hasselbladPortrait -> 0.28f
@@ -276,6 +285,7 @@ object ImageEnhancer {
                     else -> 0.20f
                 } * gradeHighlightWeight
                 val coolShadow = when {
+                    natural -> 0.02f
                     night -> 0.22f
                     landscape -> 0.08f
                     digicamY2k -> 2.4f
