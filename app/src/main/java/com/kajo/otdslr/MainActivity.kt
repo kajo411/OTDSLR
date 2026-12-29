@@ -351,6 +351,8 @@ private fun OtdslrEditor(
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
     var colorEnhanced by remember { mutableStateOf<Bitmap?>(null) }
+    var autoEdited by remember { mutableStateOf<Bitmap?>(null) }
+    var selectedLightroomPreset by remember { mutableStateOf("Auto") }
     var analysis by remember { mutableStateOf<SceneDecision?>(null) }
     var autoAnalysis by remember { mutableStateOf<SceneDecision?>(null) }
     var sliderPosition by remember { mutableFloatStateOf(0.5f) }
@@ -430,7 +432,9 @@ private fun OtdslrEditor(
         if (forceMonochrome) {
             hasBwApplied = true
         } else {
+            autoEdited = result.bitmap
             colorEnhanced = result.bitmap
+            selectedLightroomPreset = "Auto"
             hasMainApplied = true
             hasBwApplied = false
         }
@@ -453,6 +457,8 @@ private fun OtdslrEditor(
                 portraitMode = false
                 digicamMode = false
                 colorEnhanced = null
+                autoEdited = null
+                selectedLightroomPreset = "Auto"
                 analysis = null
                 autoAnalysis = null
                 hasMainApplied = false
@@ -668,6 +674,62 @@ private fun OtdslrEditor(
                     height = 44.dp
                 )
             }
+            if (enhanced != null && hasMainApplied && !hasBwApplied) {
+                GlassPanel(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("Lightroom Presets", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("3 CREATIVE LOOKS", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        GlassTabs(
+                            options = listOf("Clean", "Cinematic", "Film"),
+                            selected = selectedLightroomPreset,
+                            onSelected = { preset ->
+                                if (isProcessing || preset == selectedLightroomPreset) return@GlassTabs
+                                val base = autoEdited ?: return@GlassTabs
+                                scope.launch {
+                                    isProcessing = true
+                                    progress = 0.05f
+                                    status = "Applying $preset Preset"
+                                    processingDetail = "Refining Tone, Contrast And Color"
+                                    try {
+                                        val rendered = withContext(Dispatchers.Default) {
+                                            LightroomPresetEditor.apply(base, preset) { fraction ->
+                                                progress = 0.05f + fraction * 0.90f
+                                            }
+                                        }
+                                        enhanced = rendered
+                                        colorEnhanced = rendered
+                                        selectedLightroomPreset = preset
+                                        progress = 1f
+                                        status = "Done"
+                                        processingDetail = "$preset preset applied · Ready to compare"
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Preset Could Not Be Applied"
+                                    } finally {
+                                        isProcessing = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 44.dp
+                        )
+                        Text(
+                            when (selectedLightroomPreset) {
+                                "Cinematic" -> "Deeper contrast · cool shadows · warm highlights"
+                                "Film" -> "Soft contrast · lifted blacks · muted color"
+                                else -> "Balanced color · clean contrast · natural highlights"
+                            },
+                            color = Muted, style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
             if (digicamMode && enhanced != null && !hasBwApplied) {
                 GlassPanel(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
