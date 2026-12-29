@@ -399,15 +399,25 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 try {
                     logDebug("RELIGHT_ANALYSIS", "Starting explicit subject and spatial-light analysis for ${source.width}x${source.height}")
-                    withContext(Dispatchers.Default) { SubjectRelight.prepare(source) }
+                    // Re-run segmentation on demand. The cache is swapped only after
+                    // the replacement scene profile is ready.
+                    withContext(Dispatchers.Default) { SubjectRelight.prepare(source, forceReanalyze = true) }
                     if (source !== originalBitmap || source.isRecycled) {
                         logDebug("RELIGHT_ANALYSIS", "Discarded analysis because the selected photo changed")
                         dispatch("onRelightAnalysisError", JSONObject().put("message", "The photo changed. Analyze the current photo again.").toString())
                     } else {
-                        logDebug("RELIGHT_ANALYSIS", "Subject mask and spatial scene profile are ready")
+                        val overlay = withContext(Dispatchers.Default) { SubjectRelight.createGuidanceOverlay(source) }
+                        val overlayUrl = try {
+                            if (overlay != null) withContext(Dispatchers.IO) { bitmapDataUrl(overlay, 1024, 88) } else ""
+                        } finally {
+                            overlay?.takeIf { !it.isRecycled }?.recycle()
+                        }
+                        logDebug("RELIGHT_ANALYSIS", "Analysis ready; subjectMask=" + overlayUrl.isNotEmpty())
                         dispatch("onRelightAnalyzed", JSONObject()
                             .put("width", source.width)
                             .put("height", source.height)
+                            .put("maskOverlay", overlayUrl)
+                            .put("hasSubjectMask", overlayUrl.isNotEmpty())
                             .toString())
                     }
                 } catch (cancelled: CancellationException) {
