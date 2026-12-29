@@ -60,6 +60,8 @@ class MainActivity : ComponentActivity() {
     private val nativeBridge = NativeBridge()
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
+    private var curveBaseBitmap: Bitmap? = null
+    private var curvePreviewRequestId = 0
     private var editedLookName: String = "Original"
     private var relightBitmap: Bitmap? = null
     private var relightBaseBitmap: Bitmap? = null
@@ -99,6 +101,8 @@ class MainActivity : ComponentActivity() {
                     relightJob = null
                     originalBitmap?.recycle()
                     editedBitmap?.recycle()
+                    curveBaseBitmap?.recycle()
+                    curveBaseBitmap = null
                     relightBitmap?.recycle()
                     relightBitmap = null
                     relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
@@ -298,6 +302,7 @@ class MainActivity : ComponentActivity() {
         webView = null
         originalBitmap?.recycle()
         editedBitmap?.recycle()
+        curveBaseBitmap?.recycle()
         relightBitmap?.recycle()
         relightBaseBitmap?.recycle()
         originalBitmap = null
@@ -406,7 +411,9 @@ class MainActivity : ComponentActivity() {
                     }
                     logDebug("PROCESS", "Edit-only processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
+                    curveBaseBitmap?.recycle()
                     editedBitmap = result.bitmap
+                    curveBaseBitmap = result.bitmap.copy(Bitmap.Config.ARGB_8888, false)
                     editedLookName = selectedLook
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
                     dispatch("onPhotoApplied", JSONObject()
@@ -423,6 +430,58 @@ class MainActivity : ComponentActivity() {
                         .toString())
                 } finally {
                     dispatch("onBusy", JSONObject().put("busy", false).toString())
+                }
+            }
+        }
+
+        @JavascriptInterface fun previewColorCurve(curveJson: String) {
+            val requestId = synchronized(this@MainActivity) { ++curvePreviewRequestId }
+            scope.launch {
+                val base = curveBaseBitmap
+                if (base == null || base.isRecycled) return@launch
+                var scaled: Bitmap? = null
+                var rendered: Bitmap? = null
+                try {
+                    rendered = withContext(Dispatchers.Default) {
+                        val scale = minOf(1f, 800f / maxOf(base.width, base.height))
+                        scaled = if (scale < 1f) Bitmap.createScaledBitmap(
+                            base, (base.width * scale).toInt().coerceAtLeast(1),
+                            (base.height * scale).toInt().coerceAtLeast(1), true
+                        ) else base.copy(Bitmap.Config.ARGB_8888, false)
+                        ColorCurve.apply(scaled!!, curveJson)
+                    }
+                    if (synchronized(this@MainActivity) { requestId == curvePreviewRequestId }) {
+                        val url = withContext(Dispatchers.IO) { bitmapDataUrl(rendered!!, 800, 78) }
+                        dispatch("onCurvePreview", JSONObject().put("dataUrl", url).toString())
+                    }
+                } catch (error: Exception) {
+                    logDebug("CURVE_PREVIEW_ERROR", error.message ?: "Unknown error")
+                } finally {
+                    rendered?.takeIf { it !== scaled && !it.isRecycled }?.recycle()
+                    scaled?.takeIf { it !== base && !it.isRecycled }?.recycle()
+                }
+            }
+        }
+
+        @JavascriptInterface fun applyColorCurve(curveJson: String) {
+            val requestId = synchronized(this@MainActivity) { ++curvePreviewRequestId }
+            scope.launch {
+                val base = curveBaseBitmap
+                if (base == null || base.isRecycled) return@launch
+                try {
+                    val result = withContext(Dispatchers.Default) { ColorCurve.apply(base, curveJson) }
+                    if (requestId != synchronized(this@MainActivity) { curvePreviewRequestId }) {
+                        result.recycle()
+                        return@launch
+                    }
+                    editedBitmap?.takeIf { it !== base && !it.isRecycled }?.recycle()
+                    editedBitmap = result
+                    val url = withContext(Dispatchers.IO) { bitmapDataUrl(result, 2048, 90) }
+                    dispatch("onCurveApplied", JSONObject().put("dataUrl", url).toString())
+                    logDebug("COLOR_CURVE", "Applied editable RGB tone curves to full-resolution photo")
+                } catch (error: Exception) {
+                    logDebug("COLOR_CURVE_ERROR", error.message ?: "Unknown error")
+                    dispatch("onError", JSONObject().put("message", error.message ?: "Could not apply color curves.").toString())
                 }
             }
         }
