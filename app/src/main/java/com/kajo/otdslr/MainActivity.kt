@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
     private val nativeBridge = NativeBridge()
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
-    private var curveBaseBitmap: Bitmap? = null
+    private var presetBaseBitmap: Bitmap? = null
     private var intelligenceColorRequestId = 0
     private var editedLookName: String = "Original"
     private var relightBitmap: Bitmap? = null
@@ -101,8 +101,8 @@ class MainActivity : ComponentActivity() {
                     relightJob = null
                     originalBitmap?.recycle()
                     editedBitmap?.recycle()
-                    curveBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
-                    curveBaseBitmap = null
+                    presetBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
+                    presetBaseBitmap = null
                     relightBitmap?.recycle()
                     relightBitmap = null
                     relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
@@ -302,7 +302,7 @@ class MainActivity : ComponentActivity() {
         webView = null
         originalBitmap?.recycle()
         editedBitmap?.recycle()
-        curveBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
+        presetBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
         relightBitmap?.recycle()
         relightBaseBitmap?.recycle()
         originalBitmap = null
@@ -411,9 +411,9 @@ class MainActivity : ComponentActivity() {
                     }
                     logDebug("PROCESS", "Edit-only processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
-                    curveBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
+                    presetBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
                     editedBitmap = result.bitmap
-                    curveBaseBitmap = result.bitmap
+                    presetBaseBitmap = result.bitmap
                     editedLookName = selectedLook
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
                     dispatch("onPhotoApplied", JSONObject()
@@ -442,7 +442,7 @@ class MainActivity : ComponentActivity() {
             }
             val requestId = synchronized(this@MainActivity) { ++intelligenceColorRequestId }
             scope.launch {
-                val base = curveBaseBitmap
+                val base = presetBaseBitmap
                 if (base == null || base.isRecycled) return@launch
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
