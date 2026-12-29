@@ -81,7 +81,7 @@ internal object AdaptiveDevelopEngine {
 
         // Median is more robust than a global mean for scenes with bright skies,
         // lamps, or large dark foregrounds. Hard limits prevent dramatic shifts.
-        var exposureStops = ((0.43f - p50) * 0.72f).coerceIn(-0.24f, 0.24f)
+        var exposureStops = ((0.43f - p50) * 0.72f).coerceIn(-0.10f, 0.10f)
         if (highlightClip > 0.012f || p90 > 0.94f) {
             exposureStops = minOf(exposureStops, 0.035f)
         }
