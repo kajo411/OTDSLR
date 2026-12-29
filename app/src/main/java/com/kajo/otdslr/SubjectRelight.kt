@@ -534,8 +534,165 @@ object SubjectRelight {
             }
             output.setPixels(outputTile, 0, working.width, 0, tileTop, working.width, tileRows)
         }
+        if (mask != null && mask.values.isNotEmpty()) {
+            applySubtleBackgroundDefocus(output, mask, amount)
+        }
         if (working !== source) working.recycle()
         return output
+    }
+
+    /**
+     * Restrained Nikon-inspired shallow-DOF approximation.
+     * The person matte protects the subject; background colors are blurred with
+     * a confidence-weighted kernel so subject pixels do not bleed into hair edges.
+     * This is a subtle defocus simulation, not a true depth map or optical lens model.
+     */
+    private suspend fun applySubtleBackgroundDefocus(
+        bitmap: Bitmap,
+        mask: MaskData,
+        strength: Float
+    ) {
+        if (bitmap.isRecycled || mask.values.isEmpty() || strength < 0.08f) return
+        val scale = minOf(1f, 900f / maxOf(bitmap.width, bitmap.height))
+        val lowWidth = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
+        val lowHeight = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
+        val lowBitmap = if (lowWidth != bitmap.width || lowHeight != bitmap.height)
+            Bitmap.createScaledBitmap(bitmap, lowWidth, lowHeight, true) else bitmap
+        try {
+            val count = lowWidth * lowHeight
+            val pixels = IntArray(count)
+            lowBitmap.getPixels(pixels, 0, lowWidth, 0, 0, lowWidth, lowHeight)
+            val red = IntArray(count)
+            val green = IntArray(count)
+            val blue = IntArray(count)
+            val matte = IntArray(count)
+            for (y in 0 until lowHeight) {
+                currentCoroutineContext().ensureActive()
+                val my = y.toFloat() / (lowHeight - 1).coerceAtLeast(1) * (mask.height - 1)
+                val y0 = floor(my).toInt().coerceIn(0, mask.height - 1)
+                val y1 = (y0 + 1).coerceAtMost(mask.height - 1)
+                val fy = my - y0
+                for (x in 0 until lowWidth) {
+                    val mx = x.toFloat() / (lowWidth - 1).coerceAtLeast(1) * (mask.width - 1)
+                    val x0 = floor(mx).toInt().coerceIn(0, mask.width - 1)
+                    val x1 = (x0 + 1).coerceAtMost(mask.width - 1)
+                    val fx = mx - x0
+                    val top = mask.values[y0 * mask.width + x0] * (1f - fx) +
+                        mask.values[y0 * mask.width + x1] * fx
+                    val bottom = mask.values[y1 * mask.width + x0] * (1f - fx) +
+                        mask.values[y1 * mask.width + x1] * fx
+                    val confidence = top * (1f - fy) + bottom * fy
+                    val backgroundWeight = (1f - smoothStep(0.16f, 0.86f, confidence))
+                        .coerceIn(0f, 1f)
+                    val weight = (backgroundWeight * 255f).roundToInt()
+                    val index = y * lowWidth + x
+                    val pixel = pixels[index]
+                    red[index] = Color.red(pixel) * weight / 255
+                    green[index] = Color.green(pixel) * weight / 255
+                    blue[index] = Color.blue(pixel) * weight / 255
+                    matte[index] = weight
+                }
+            }
+            val temp = IntArray(count)
+            val radius = 2
+            boxBlurChannel(red, lowWidth, lowHeight, radius, temp)
+            boxBlurChannel(green, lowWidth, lowHeight, radius, temp)
+            boxBlurChannel(blue, lowWidth, lowHeight, radius, temp)
+            boxBlurChannel(matte, lowWidth, lowHeight, radius, temp)
+
+            val maxMix = (0.18f + strength * 0.18f).coerceIn(0.18f, 0.32f)
+            val row = IntArray(bitmap.width)
+            val outputRow = IntArray(bitmap.width)
+            for (y in 0 until bitmap.height) {
+                if (y % 24 == 0) currentCoroutineContext().ensureActive()
+                bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+                val my = y.toFloat() / (bitmap.height - 1).coerceAtLeast(1) * (mask.height - 1)
+                val y0 = floor(my).toInt().coerceIn(0, mask.height - 1)
+                val y1 = (y0 + 1).coerceAtMost(mask.height - 1)
+                val fy = my - y0
+                val lowY = y.toFloat() / (bitmap.height - 1).coerceAtLeast(1) * (lowHeight - 1)
+                val ly0 = floor(lowY).toInt().coerceIn(0, lowHeight - 1)
+                val ly1 = (ly0 + 1).coerceAtMost(lowHeight - 1)
+                val lfy = lowY - ly0
+                for (x in 0 until bitmap.width) {
+                    val mx = x.toFloat() / (bitmap.width - 1).coerceAtLeast(1) * (mask.width - 1)
+                    val x0 = floor(mx).toInt().coerceIn(0, mask.width - 1)
+                    val x1 = (x0 + 1).coerceAtMost(mask.width - 1)
+                    val fx = mx - x0
+                    val top = mask.values[y0 * mask.width + x0] * (1f - fx) +
+                        mask.values[y0 * mask.width + x1] * fx
+                    val bottom = mask.values[y1 * mask.width + x0] * (1f - fx) +
+                        mask.values[y1 * mask.width + x1] * fx
+                    val confidence = top * (1f - fy) + bottom * fy
+                    val backgroundWeight = (1f - smoothStep(0.16f, 0.86f, confidence))
+                        .coerceIn(0f, 1f)
+                    if (backgroundWeight < 0.015f) {
+                        outputRow[x] = row[x]
+                        continue
+                    }
+
+                    val lowX = x.toFloat() / (bitmap.width - 1).coerceAtLeast(1) * (lowWidth - 1)
+                    val lx0 = floor(lowX).toInt().coerceIn(0, lowWidth - 1)
+                    val lx1 = (lx0 + 1).coerceAtMost(lowWidth - 1)
+                    val lfx = lowX - lx0
+                    val i00 = ly0 * lowWidth + lx0
+                    val i01 = ly0 * lowWidth + lx1
+                    val i10 = ly1 * lowWidth + lx0
+                    val i11 = ly1 * lowWidth + lx1
+                    fun sample(channel: IntArray): Float {
+                        val a = channel[i00] * (1f - lfx) + channel[i01] * lfx
+                        val b = channel[i10] * (1f - lfx) + channel[i11] * lfx
+                        return a * (1f - lfy) + b * lfy
+                    }
+                    val weight = sample(matte).coerceAtLeast(1f)
+                    val blurR = (sample(red) * 255f / weight).coerceIn(0f, 255f)
+                    val blurG = (sample(green) * 255f / weight).coerceIn(0f, 255f)
+                    val blurB = (sample(blue) * 255f / weight).coerceIn(0f, 255f)
+                    val mix = backgroundWeight * maxMix
+                    val pixel = row[x]
+                    outputRow[x] = Color.argb(
+                        Color.alpha(pixel),
+                        (Color.red(pixel) * (1f - mix) + blurR * mix).roundToInt(),
+                        (Color.green(pixel) * (1f - mix) + blurG * mix).roundToInt(),
+                        (Color.blue(pixel) * (1f - mix) + blurB * mix).roundToInt()
+                    )
+                }
+                bitmap.setPixels(outputRow, 0, bitmap.width, 0, y, bitmap.width, 1)
+            }
+        } finally {
+            if (lowBitmap !== bitmap && !lowBitmap.isRecycled) lowBitmap.recycle()
+        }
+    }
+
+    private suspend fun boxBlurChannel(
+        channel: IntArray,
+        width: Int,
+        height: Int,
+        radius: Int,
+        temp: IntArray
+    ) {
+        val diameter = radius * 2 + 1
+        for (y in 0 until height) {
+            currentCoroutineContext().ensureActive()
+            val row = y * width
+            for (x in 0 until width) {
+                var sum = 0
+                for (offset in -radius..radius) {
+                    sum += channel[row + (x + offset).coerceIn(0, width - 1)]
+                }
+                temp[row + x] = sum / diameter
+            }
+        }
+        for (y in 0 until height) {
+            currentCoroutineContext().ensureActive()
+            for (x in 0 until width) {
+                var sum = 0
+                for (offset in -radius..radius) {
+                    sum += temp[(y + offset).coerceIn(0, height - 1) * width + x]
+                }
+                channel[y * width + x] = sum / diameter
+            }
+        }
     }
 
     private suspend fun detectPerson(source: Bitmap): MaskData? {
