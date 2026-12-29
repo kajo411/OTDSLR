@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -57,6 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -418,12 +421,6 @@ private fun OtdslrEditor(
     var digicamStyle by remember { mutableStateOf("CCD") }
     var selectedMainTab by remember { mutableStateOf("Edit") }
     var showLiquidIntro by remember { mutableStateOf(true) }
-    val introProgress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        introProgress.animateTo(1f, tween(durationMillis = 1250, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        delay(180)
-        showLiquidIntro = false
-    }
     val scope = rememberCoroutineScope()
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
@@ -1022,172 +1019,38 @@ private fun OtdslrEditor(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 12.dp))
 
         if (showLiquidIntro) {
-            // Native Compose interpretation of the Liquid Glass Sweep:
-            // gather the page, send a coloured refractive-looking wave across it,
-            // then release the real editor underneath. The original web effect uses
-            // WebGL2/View Transitions; this keeps the motion native and dependency-free.
-            val sweepProgress = ((introProgress.value - 0.16f) / 0.76f).coerceIn(0f, 1f)
-            val gather = (1f - (introProgress.value / 0.22f).coerceIn(0f, 1f))
-            val introMotion = rememberInfiniteTransition(label = "intro-liquid-motion")
-            val rimPulse by introMotion.animateFloat(
-                initialValue = 0.10f,
-                targetValue = 0.30f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1450, easing = LinearEasing),
-                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                ),
-                label = "intro-rim-pulse"
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+                        isVerticalScrollBarEnabled = false
+                        isHorizontalScrollBarEnabled = false
+                        isFocusable = false
+                        isClickable = false
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = false
+                        settings.allowFileAccess = true
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        addJavascriptInterface(object {
+                            @android.webkit.JavascriptInterface
+                            fun finishIntro() {
+                                post { showLiquidIntro = false }
+                            }
+                        }, "AndroidIntro")
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                view?.evaluateJavascript("window.startLiquidIntro && window.startLiquidIntro()", null)
+                            }
+                        }
+                        loadUrl("file:///android_asset/liquid-intro/index.html")
+                    }
+                },
+                update = {}
             )
-            BoxWithConstraints(
-                Modifier.fillMaxSize()
-                    .graphicsLayer {
-                        alpha = 1f - introProgress.value
-                        scaleX = 1f - gather * 0.018f
-                        scaleY = 1f - gather * 0.012f
-                        rotationZ = -gather * 0.45f
-                    }
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0xFF273E59), Color(0xFF172536), Color(0xFF090D14)),
-                            center = Offset(maxWidth.value * 0.72f, maxHeight.value * 0.22f),
-                            radius = maxWidth.value * 1.55f
-                        )
-                    )
-            ) {
-                // Ambient colour gives the clear glass something to bend, as the source recommends.
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF2F6BFF).copy(alpha = 0.18f),
-                                Color(0xFF18C8FF).copy(alpha = 0.10f),
-                                Color.Transparent
-                            ),
-                            center = Offset(maxWidth.value * (0.18f + sweepProgress * 0.68f), maxHeight.value * 0.48f),
-                            radius = maxWidth.value * 0.9f
-                        )
-                    )
-                )
-
-                // The page gathers towards the outgoing edge before the wave crosses.
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF090D14).copy(alpha = 0.04f),
-                                Color(0xFF02050A).copy(alpha = 0.34f * gather),
-                                Color.Transparent
-                            ),
-                            start = Offset.Zero,
-                            end = Offset(maxWidth.value * 0.9f, maxHeight.value)
-                        )
-                    )
-                )
-
-                // Wide soft wake + narrow bright crest reproduce the Sweep's layered wave.
-                Box(
-                    Modifier
-                        .offset(x = maxWidth * (sweepProgress * 1.85f - 0.92f))
-                        .width(maxWidth * 0.86f)
-                        .fillMaxHeight()
-                        .graphicsLayer { rotationZ = -11f }
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color(0xFF1747B8).copy(alpha = 0.04f + rimPulse * 0.12f),
-                                    Color(0xFF2F6BFF).copy(alpha = 0.22f),
-                                    Color(0xFF18C8FF).copy(alpha = 0.28f),
-                                    Color(0xFF19E0C4).copy(alpha = 0.13f),
-                                    Color.Transparent
-                                )
-                            ),
-                            RoundedCornerShape(50.dp)
-                        )
-                )
-                Box(
-                    Modifier
-                        .offset(x = maxWidth * (sweepProgress * 1.85f - 0.92f) + maxWidth * 0.30f)
-                        .width(maxWidth * 0.12f)
-                        .fillMaxHeight()
-                        .graphicsLayer { rotationZ = -11f }
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.10f),
-                                    Color(0xFFBCEEFF).copy(alpha = 0.44f + rimPulse * 0.18f),
-                                    Color.White.copy(alpha = 0.20f),
-                                    Color.Transparent
-                                )
-                            ),
-                            RoundedCornerShape(50.dp)
-                        )
-                )
-
-                // Small moving glints travel just ahead of the wave front.
-                for (i in 0..9) {
-                    Box(
-                        Modifier
-                            .offset(
-                                x = maxWidth * (sweepProgress * 1.78f - 0.78f) + (i * 13).dp,
-                                y = maxHeight * (0.08f + (i % 5) * 0.19f)
-                            )
-                            .size((2 + (i % 3)).dp)
-                            .background(Color.White.copy(alpha = (0.18f + rimPulse * 0.42f) * (1f - gather)), CircleShape)
-                    )
-                }
-
-                GlassPanel(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 42.dp)
-                        .fillMaxWidth()
-                        .height(154.dp)
-                        .graphicsLayer {
-                            val reveal = introProgress.value
-                            scaleX = 0.88f + reveal * 0.12f
-                            scaleY = 0.92f + reveal * 0.08f
-                            alpha = (1f - reveal * 0.34f).coerceIn(0f, 1f)
-                            translationY = -gather * 9f
-                        },
-                    shape = RoundedCornerShape(34.dp)
-                ) {
-                    // Side-lit highlight moves over the glass rather than staying at the top.
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.02f),
-                                    Color(0xFFBCEEFF).copy(alpha = 0.10f + rimPulse * 0.12f),
-                                    Color.White.copy(alpha = 0.025f)
-                                ),
-                                start = Offset(maxWidth.value * sweepProgress, 0f),
-                                end = Offset(maxWidth.value * sweepProgress + 360f, maxHeight.value)
-                            )
-                        )
-                    )
-                    Column(
-                        Modifier.fillMaxSize().padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            "OTDSLR",
-                            color = Color.White,
-                            fontSize = 27.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 4.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Natural light. Camera character.",
-                            color = Color.White.copy(alpha = 0.72f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-            }
         }
         if (showPreview && original != null) {
             Dialog(onDismissRequest = {
