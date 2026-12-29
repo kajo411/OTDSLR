@@ -42,6 +42,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Base64
 import org.json.JSONObject
@@ -56,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private val startupMessage = mutableStateOf("Starting OTDSLR…")
     private val debugLines = mutableListOf<String>()
     private val debugLock = Any()
+    private var debugLogFile: File? = null
 
     private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) {
@@ -88,7 +92,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        logDebug("APP", "OTDSLR started; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        initializeDebugLogStorage()
+        logDebug("APP_START", "========== OTDSLR session started ==========")
+        logDebug("APP", "OTDSLR started; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); device=${Build.MANUFACTURER} ${Build.MODEL}")
         window.statusBarColor = android.graphics.Color.BLACK
         window.navigationBarColor = android.graphics.Color.BLACK
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -193,7 +199,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        logDebug("LIFECYCLE", "MainActivity onStart")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        logDebug("LIFECYCLE", "MainActivity onResume")
+    }
+
+    override fun onPause() {
+        logDebug("LIFECYCLE", "MainActivity onPause")
+        super.onPause()
+    }
+
+    override fun onStop() {
+        logDebug("LIFECYCLE", "MainActivity onStop")
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        logDebug("LIFECYCLE", "MainActivity onDestroy")
         pageReady.set(false)
         reactReady.value = false
         webView?.apply {
@@ -317,18 +344,60 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun initializeDebugLogStorage() {
+        try {
+            val directory = File(filesDir, "debug")
+            if (!directory.exists() && !directory.mkdirs()) {
+                android.util.Log.e("OTDSLR-Debug", "Could not create internal debug directory")
+                return
+            }
+            val file = File(directory, "otdslr-debug.log")
+            if (file.exists() && file.length() > 1_000_000L) {
+                val previous = File(directory, "otdslr-debug.previous.log")
+                if (previous.exists()) previous.delete()
+                if (!file.renameTo(previous)) file.writeText("")
+            }
+            debugLogFile = file
+            logDebug("DEBUG_STORAGE", "Persistent log initialized: ${file.name}; previous session retained when present")
+        } catch (error: Exception) {
+            android.util.Log.e("OTDSLR-Debug", "Debug storage initialization failed", error)
+        }
+    }
+
     private fun logDebug(level: String, message: String) {
         val safeMessage = message.replace(Regex("data:image/[^;]+;base64,[A-Za-z0-9+/=]+"), "[image-data-redacted]")
         val line = "${java.time.Instant.now()} [$level] $safeMessage"
         synchronized(debugLock) {
             debugLines.add(line)
             while (debugLines.size > 600) debugLines.removeAt(0)
+            try {
+                debugLogFile?.let { file ->
+                    FileOutputStream(file, true).use { stream ->
+                        stream.write((line + "\n").toByteArray(StandardCharsets.UTF_8))
+                        stream.flush()
+                    }
+                }
+            } catch (error: Exception) {
+                android.util.Log.e("OTDSLR-Debug", "Could not persist debug line", error)
+            }
         }
-        android.util.Log.println(if (level.contains("ERROR") || level.endsWith("_ERROR")) android.util.Log.ERROR else android.util.Log.INFO, "OTDSLR-Debug", line)
+        android.util.Log.println(
+            if (level.contains("ERROR") || level.endsWith("_ERROR") || level == "FATAL") android.util.Log.ERROR else android.util.Log.INFO,
+            "OTDSLR-Debug",
+            line
+        )
     }
 
     private fun buildDebugLog(): String = synchronized(debugLock) {
-        "OTDSLR DEBUG LOG\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n\n" + debugLines.joinToString("\n")
+        val persisted = try {
+            debugLogFile?.takeIf { it.exists() }?.readText(StandardCharsets.UTF_8)
+        } catch (error: Exception) {
+            "Unable to read persistent log: ${error.javaClass.simpleName}: ${error.message}\n"
+        }
+        val previous = debugLogFile?.parentFile?.let { File(it, "otdslr-debug.previous.log") }
+        "OTDSLR DEBUG LOG\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nStorage: app-internal files/debug/otdslr-debug.log\n\n" +
+            (if (previous?.exists() == true) "----- PREVIOUS LOG (ROTATED) -----\n${previous.readText(StandardCharsets.UTF_8)}\n" else "") +
+            (persisted ?: debugLines.joinToString("\n"))
     }
 
     private fun copyDebugLogToClipboard() {
