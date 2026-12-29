@@ -242,6 +242,8 @@ private fun OtdslrEditor(
     var processingDetail by remember { mutableStateOf("") }
     var appliedProfile by remember { mutableStateOf("Leica Auto") }
     var portraitMode by remember { mutableStateOf(false) }
+    var digicamMode by remember { mutableStateOf(false) }
+    var digicamStyle by remember { mutableStateOf("CCD") }
     var portraitStrength by remember { mutableFloatStateOf(0.38f) }
     var portraitPreview by remember { mutableStateOf<Bitmap?>(null) }
     var portraitPreviewJob by remember { mutableStateOf<Job?>(null) }
@@ -257,7 +259,13 @@ private fun OtdslrEditor(
         panY += panChange.y
     }
 
-    suspend fun processPhoto(bitmap: Bitmap, forceMonochrome: Boolean = false, forcePortrait: Boolean = false) {
+    suspend fun processPhoto(
+        bitmap: Bitmap,
+        forceMonochrome: Boolean = false,
+        forcePortrait: Boolean = false,
+        forceDigicam: Boolean = false,
+        digicamStyle: String = "CCD"
+    ) {
         progress = 0.04f
         status = "Analyzing Photo"
         processingDetail = "Detecting Portrait, Lighting And Scene"
@@ -265,6 +273,14 @@ private fun OtdslrEditor(
         val decision = when {
             forceMonochrome -> analyzed.copy(look = "LEICA_MONOCHROM", reason = "Monochrome rendering requested manually.")
             forcePortrait -> analyzed.copy(look = "LEICA_PORTRAIT", reason = "Portrait rendering selected manually.")
+            forceDigicam -> analyzed.copy(
+                look = when (digicamStyle) {
+                    "FLASH" -> "DIGICAM_FLASH"
+                    "Y2K" -> "DIGICAM_Y2K"
+                    else -> "DIGICAM_CCD"
+                },
+                reason = "Digicam look selected manually."
+            )
             else -> analyzed
         }
         analysis = decision
@@ -273,6 +289,9 @@ private fun OtdslrEditor(
             "LEICA_LANDSCAPE" -> "Leica Landscape"
             "LEICA_NIGHT" -> "Leica Night"
             "LEICA_MONOCHROM" -> "Leica Monochrom"
+            "DIGICAM_CCD" -> "Digicam CCD"
+            "DIGICAM_FLASH" -> "Digicam Flash"
+            "DIGICAM_Y2K" -> "Digicam Y2K"
             else -> "Leica Natural"
         }
         progress = 0.20f
@@ -299,6 +318,7 @@ private fun OtdslrEditor(
         portraitPreview?.takeIf { it !== result.bitmap }?.recycle()
         portraitPreview = null
         portraitMode = decision.look == "LEICA_PORTRAIT"
+        digicamMode = decision.look.startsWith("DIGICAM_")
         if (portraitMode && portraitStrength > 0f && !forceMonochrome) {
             val scale = minOf(1f, 1400f / maxOf(result.bitmap.width, result.bitmap.height))
             val previewBase = if (scale < 1f) {
@@ -343,6 +363,7 @@ private fun OtdslrEditor(
                 portraitPreview?.recycle()
                 portraitPreview = null
                 portraitMode = false
+                digicamMode = false
                 portraitPreviewJob?.cancel()
                 colorEnhanced = null
                 analysis = null
@@ -520,24 +541,41 @@ private fun OtdslrEditor(
             }
             if (original != null && enhanced != null && !hasBwApplied) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("Auto", "Portrait").forEach { mode ->
-                        val selected = if (mode == "Auto") !portraitMode else portraitMode
+                    listOf("Auto", "Portrait", "Digicam").forEach { mode ->
+                        val selected = when (mode) {
+                            "Auto" -> !portraitMode && !digicamMode
+                            "Portrait" -> portraitMode
+                            else -> digicamMode
+                        }
                         OutlinedButton(
                             onClick = {
                                 val source = original ?: return@OutlinedButton
                                 if (isProcessing) return@OutlinedButton
                                 val choosePortrait = mode == "Portrait"
-                                if (choosePortrait == portraitMode) return@OutlinedButton
+                                val chooseDigicam = mode == "Digicam"
+                                if (choosePortrait == portraitMode && chooseDigicam == digicamMode) return@OutlinedButton
                                 portraitPreviewJob?.cancel()
                                 portraitPreview?.recycle()
                                 portraitPreview = null
                                 portraitMode = choosePortrait
+                                digicamMode = chooseDigicam
                                 scope.launch {
                                     isProcessing = true
                                     progress = 0f
-                                    status = if (choosePortrait) "Preparing Portrait Mode" else "Returning To Auto"
+                                    status = when {
+                                        choosePortrait -> "Preparing Portrait Mode"
+                                        chooseDigicam -> "Preparing Digicam Look"
+                                        else -> "Returning To Auto"
+                                    }
                                     processingDetail = "Selecting The Best Scene Profile"
-                                    try { processPhoto(source, forcePortrait = choosePortrait) }
+                                    try {
+                                        processPhoto(
+                                            source,
+                                            forcePortrait = choosePortrait,
+                                            forceDigicam = chooseDigicam,
+                                            digicamStyle = digicamStyle
+                                        )
+                                    }
                                     catch (error: Exception) { status = error.message ?: "Profile Selection Failed" }
                                     finally { isProcessing = false }
                                 }
@@ -553,6 +591,62 @@ private fun OtdslrEditor(
                         ) { Text(mode, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) }
                     }
                 }
+            }
+            if (digicamMode && enhanced != null && !hasBwApplied) {
+                GlassPanel(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("Digicam Looks", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("MEITU-INSPIRED", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("CCD", "FLASH", "Y2K").forEach { style ->
+                                val selected = digicamStyle == style
+                                OutlinedButton(
+                                    onClick = {
+                                        if (selected || isProcessing) return@OutlinedButton
+                                        digicamStyle = style
+                                        val source = original ?: return@OutlinedButton
+                                        scope.launch {
+                                            isProcessing = true
+                                            progress = 0f
+                                            status = "Applying ${style} Digicam Look"
+                                            processingDetail = "Rendering Compact-Camera Color Response"
+                                            try {
+                                                processPhoto(source, forceDigicam = true, digicamStyle = style)
+                                            } catch (error: Exception) {
+                                                status = error.message ?: "Digicam Look Failed"
+                                            } finally {
+                                                isProcessing = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !isProcessing,
+                                    modifier = Modifier.weight(1f).height(42.dp),
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(1.dp, if (selected) Gold.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.16f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (selected) Gold.copy(alpha = 0.17f) else Color.White.copy(alpha = 0.035f),
+                                        contentColor = if (selected) Gold else Color.White.copy(alpha = 0.72f)
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                                ) { Text(style, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) }
+                            }
+                        }
+                        Text(
+                            when (digicamStyle) {
+                                "FLASH" -> "Direct-flash contrast · crisp highlights · compact-camera feel"
+                                "Y2K" -> "Warm nostalgic color · lively chroma · soft tonal roll-off"
+                                else -> "Classic CCD color · punchy but natural contrast · clean detail"
+                            },
+                            color = Muted, style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
             if (portraitMode && enhanced != null && !hasBwApplied) {
                 GlassPanel(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(22.dp)) {
