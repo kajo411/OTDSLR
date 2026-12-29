@@ -444,15 +444,20 @@ class MainActivity : ComponentActivity() {
                     val result = withContext(Dispatchers.Default) {
                         SubjectRelight.prepare(source, forceReanalyze = true)
                         val settings = SubjectRelight.autoSettings(source)
-                        val modeScale = when (mode.lowercase()) {
-                            "soft" -> 0.72f
-                            "strong" -> 1.28f
-                            else -> 1.0f
+                        // Each mode is a complete lighting recipe: intensity and
+                        // advanced light shaping are tuned together.
+                        val profile = when (mode.lowercase()) {
+                            "soft" -> Triple(0.72f, 0.92f, 0.24f) to 0.76f
+                            "strong" -> Triple(1.24f, 0.66f, 0.52f) to 0.40f
+                            else -> Triple(1.0f, 0.80f, 0.38f) to 0.58f
                         }
-                        val tunedStrength = (settings.strength * modeScale).coerceIn(0.18f, 0.96f)
+                        val tunedStrength = (settings.strength * profile.first.first).coerceIn(0.16f, 0.96f)
+                        val tunedSoftness = profile.first.second
+                        val tunedFalloff = profile.first.third
+                        val tunedAmbient = profile.second
                         val bitmap = SubjectRelight.apply(source, source, tunedStrength, null,
-                            settings.lightX, settings.lightY, settings.softness, settings.falloff,
-                            settings.ambientBalance) ?: throw IllegalStateException("AI Relight could not render this photo.")
+                            settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
+                            tunedAmbient) ?: throw IllegalStateException("AI Relight could not render this photo.")
                         Pair(bitmap, tunedStrength)
                     }
                     if (source !== originalBitmap || source.isRecycled) {
