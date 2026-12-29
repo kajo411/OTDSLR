@@ -257,6 +257,13 @@ object ImageEnhancer {
                         b = (b * (1f - blend) + sourceB * blend).roundToInt().coerceIn(0, 255)
                     }
                 }
+                if (monochrom) {
+                    // Enforce neutral grayscale after all tone and highlight operations.
+                    val gray = (54 * r + 183 * g + 19 * b + 128) shr 8
+                    r = gray
+                    g = gray
+                    b = gray
+                }
                 row[x] = Color.argb(alpha, r, g, b)
             }
             output.setPixels(row, 0, source.width, 0, y, source.width, 1)
