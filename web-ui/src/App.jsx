@@ -211,8 +211,8 @@ function App() {
     setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
     setDebugOpen(true);
   }
-  function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setEdited(""); setRelight(0); relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
-  function selectLook(value) { cancelRelightPreview(); native("clearRelightBase"); setLook(value); setRelight(0); relightHapticValue.current = 0; setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
+  function resetPhoto() { cancelRelightPreview(); native("clearRelightBase"); setEdited(""); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setShowOriginal(false); setSaved(false); setProgress(0); notify("Original photo restored"); }
+  function selectLook(value) { cancelRelightPreview(); native("clearRelightBase"); setLook(value); setRelight(0); relightValue.current = 0; relightPendingValue.current = 0; relightHapticValue.current = 0; setGlassPulse(current => current + 1); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); }
   function touchStart(event) {
     if (event.touches.length === 2) {
       const a = event.touches[0], b = event.touches[1];
