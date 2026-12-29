@@ -56,30 +56,33 @@ object ImageEnhancer {
             .coerceIn(0.78f, exposureLimit)
 
         // One profile per image: avoid stacking unrelated camera looks.
+        // Keep every named look visibly distinct even when the source photo
+        // is already well exposed. These are restrained creative grades, not
+        // vendor camera profiles.
         val contrast = when {
-            portrait -> 1.018f
-            night -> 1.028f
-            landscape -> 1.038f
-            monochrom -> 1.035f
-            digicamFlash -> 1.10f
-            digicamY2k -> 1.065f
-            digicam -> 1.075f
-            else -> 1.030f
+            portrait -> 1.035f
+            night -> 1.075f
+            landscape -> 1.085f
+            monochrom -> 1.105f
+            digicamFlash -> 1.145f
+            digicamY2k -> 1.105f
+            profile == "DIGICAM_CCD" -> 1.115f
+            else -> 1.045f
         }
         // Adaptive preset strength: restrained when the source is already vivid,
         // with a little color recovery for genuinely muted scenes.
         val saturationBase = when {
             monochrom -> 0f
-            portrait -> 1.015f
-            landscape -> 1.045f
-            night -> 1.015f
-            digicamFlash -> 1.10f
-            digicamY2k -> 1.16f
-            digicam -> 1.12f
-            else -> 1.025f
+            portrait -> 1.025f
+            landscape -> 1.14f
+            night -> 1.035f
+            digicamFlash -> 1.12f
+            digicamY2k -> 1.22f
+            profile == "DIGICAM_CCD" -> 1.20f
+            else -> 1.045f
         }
         val saturation = if (monochrom) 0f else
-            (saturationBase + (0.24f - sceneChroma) * 0.16f).coerceIn(0.94f, 1.16f)
+            (saturationBase + (0.24f - sceneChroma) * 0.12f).coerceIn(0.96f, 1.24f)
         val shadowLift = when {
             portrait -> 0.008f
             night -> 0.012f
@@ -133,6 +136,9 @@ object ImageEnhancer {
         val mapXLookup = IntArray(source.width) { x ->
             (x * localLuma.width / source.width).coerceIn(0, localLuma.width - 1)
         }
+        val mapYLookup = IntArray(source.height) { y ->
+            (y * localLuma.height / source.height).coerceIn(0, localLuma.height - 1)
+        }
         val profileStage = when (profile) {
             "LEICA_PORTRAIT" -> "Applying Leica portrait color profile"
             "DIGICAM_CCD" -> "Applying CCD digicam color response"
@@ -146,7 +152,7 @@ object ImageEnhancer {
 
         for (y in 0 until source.height) {
             source.getPixels(row, 0, source.width, 0, y, source.width, 1)
-            val mapY = (y * localLuma.height / source.height).coerceIn(0, localLuma.height - 1)
+            val mapY = mapYLookup[y]
             val localMapOffset = mapY * localLuma.width
             for (x in row.indices) {
                 val pixel = row[x]
@@ -169,7 +175,7 @@ object ImageEnhancer {
                 val highlightWeight = ((normalizedLuma - 0.58f) / 0.42f).coerceIn(0f, 1f)
                 val tonalChroma = 1f - shadowWeight * 0.035f - highlightWeight * 0.055f
                 val skinProtection = if (skinColor) 0.94f else 1f
-                val adaptiveSaturation = (saturation * tonalChroma * skinProtection).coerceIn(0.88f, 1.10f)
+                val adaptiveSaturation = (saturation * tonalChroma * skinProtection).coerceIn(0.84f, 1.26f)
                 r = (luma + (r - luma) * adaptiveSaturation).roundToInt().coerceIn(0, 255)
                 g = (luma + (g - luma) * adaptiveSaturation).roundToInt().coerceIn(0, 255)
                 b = (luma + (b - luma) * adaptiveSaturation).roundToInt().coerceIn(0, 255)
@@ -201,6 +207,50 @@ object ImageEnhancer {
                 g = (g + warmHighlight * 0.10f).roundToInt().coerceIn(0, 255)
                 b = (b - warmth * 150f - warmHighlight * 0.55f +
                     coolShadow * gradeShadowWeight).roundToInt().coerceIn(0, 255)
+
+                // Signature color response for each preset. Kept in the main
+                // pixel pass so stronger looks do not require another full-image
+                // traversal or an extra bitmap allocation.
+                val midtoneWeight = (1f - abs(gradeLuma - 0.50f) / 0.50f).coerceIn(0f, 1f)
+                val shadowTone = ((0.58f - gradeLuma) / 0.58f).coerceIn(0f, 1f)
+                val highlightTone = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
+                when (profile) {
+                    "LEICA_PORTRAIT" -> {
+                        r += 1.15f * highlightTone
+                        g += 0.30f * highlightTone
+                        b -= 0.55f * highlightTone
+                    }
+                    "LEICA_NIGHT" -> {
+                        r -= 1.0f * shadowTone
+                        g += 0.25f * shadowTone
+                        b += 2.8f * shadowTone
+                        r += 1.2f * highlightTone
+                    }
+                    "LEICA_LANDSCAPE" -> {
+                        g += 2.0f * midtoneWeight
+                        b += 1.35f * midtoneWeight
+                        r += 0.45f * highlightTone
+                    }
+                    "DIGICAM_CCD" -> {
+                        r += 1.8f * highlightTone
+                        g += 0.45f * midtoneWeight
+                        b += 1.5f * shadowTone
+                    }
+                    "DIGICAM_FLASH" -> {
+                        val flashCurve = (gradeLuma - 0.42f) * 0.075f * 255f
+                        r += flashCurve + 0.8f * highlightTone
+                        g += flashCurve * 0.92f
+                        b += flashCurve * 0.82f - 0.45f * highlightTone
+                    }
+                    "DIGICAM_Y2K" -> {
+                        r += 2.6f * highlightTone + 0.7f * shadowTone
+                        g -= 0.35f * shadowTone
+                        b += 2.0f * shadowTone - 1.0f * highlightTone
+                    }
+                }
+                r = r.roundToInt().coerceIn(0, 255).toFloat()
+                g = g.roundToInt().coerceIn(0, 255).toFloat()
+                b = b.roundToInt().coerceIn(0, 255).toFloat()
 
                 // Lightroom-inspired highlight recovery: a smooth shoulder starts
                 // before white clipping and compresses the brightest tones gradually.
