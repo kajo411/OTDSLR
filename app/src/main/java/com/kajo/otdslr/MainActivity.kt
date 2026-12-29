@@ -62,9 +62,12 @@ class MainActivity : ComponentActivity() {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
 
             var sample = 1
-            while (bounds.outWidth / sample > 4096 ||
-                bounds.outHeight / sample > 4096 ||
-                (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 16_000_000L
+            // Keep more of the source photo's real detail while bounding memory use.
+            // A 24 MP ceiling avoids the aggressive downsampling that softened
+            // higher-resolution phone photos in the previous 16 MP / 4096 px path.
+            while (bounds.outWidth / sample > 6144 ||
+                bounds.outHeight / sample > 6144 ||
+                (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 24_000_000L
             ) sample *= 2
 
             val options = BitmapFactory.Options().apply {
@@ -113,7 +116,7 @@ class MainActivity : ComponentActivity() {
             ?: return@withContext false
         try {
             val written = contentResolver.openOutputStream(uri)?.use { stream ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 96, stream)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 100, stream)
             } ?: false
             if (!written) {
                 contentResolver.delete(uri, null, null)
