@@ -26,9 +26,16 @@ object ImageEnhancer {
         val blueGain: Float
     )
 
-    fun enhance(source: Bitmap, look: String, prompt: String = ""): Bitmap {
+    fun enhance(
+        source: Bitmap,
+        look: String,
+        prompt: String = "",
+        onProgress: (Float, String) -> Unit = { _, _ -> }
+    ): Bitmap {
         val portrait = look.equals("LEICA_PORTRAIT", ignoreCase = true)
+        onProgress(0.22f, "Measuring exposure and white balance")
         val stats = analyze(source)
+        onProgress(0.34f, "Correcting exposure and color temperature")
         val exposureGain = 2.0.pow(stats.exposure.toDouble()).toFloat().coerceIn(0.78f, 1.28f)
 
         // Keep the base correction neutral. The creative profile is applied once,
@@ -43,6 +50,7 @@ object ImageEnhancer {
         val greenLut = buildToneLut(stats.greenGain * exposureGain, contrast, shadowLift, highlightRollOff)
         val blueLut = buildToneLut(stats.blueGain * exposureGain, contrast, shadowLift, highlightRollOff)
 
+        onProgress(0.48f, "Building tone curve and highlight protection")
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val row = IntArray(source.width)
         for (y in 0 until source.height) {
@@ -66,7 +74,14 @@ object ImageEnhancer {
                 row[x] = Color.argb(alpha, r, g, b)
             }
             output.setPixels(row, 0, source.width, 0, y, source.width, 1)
+            if (y % 24 == 0 || y == source.height - 1) {
+                val fraction = (y + 1f) / source.height.coerceAtLeast(1)
+                val progress = 0.52f + fraction * 0.43f
+                val stage = if (portrait) "Applying Leica portrait color profile" else "Applying Leica-inspired camera color"
+                onProgress(progress, stage)
+            }
         }
+        onProgress(0.98f, "Finalizing image")
         return output
     }
 
