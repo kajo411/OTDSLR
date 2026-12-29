@@ -198,104 +198,147 @@ object SubjectRelight {
         }
 
         val output = Bitmap.createBitmap(working.width, working.height, Bitmap.Config.ARGB_8888)
-        val sourceRow = IntArray(working.width)
-        val outputRow = IntArray(working.width)
+
+        // Precompute all coordinates and spatial light terms once per axis.
+        // The inner pixel loop then avoids floor(), exp(), and repeated grid math.
+        val sceneX0 = IntArray(working.width)
+        val sceneX1 = IntArray(working.width)
+        val sceneTx = FloatArray(working.width)
+        val radialX = FloatArray(working.width)
+        val normalizedX = FloatArray(working.width)
         val x0Lookup = IntArray(working.width)
         val x1Lookup = IntArray(working.width)
         val xWeightLookup = FloatArray(working.width)
-        val normalizedX = FloatArray(working.width)
         for (x in 0 until working.width) {
-            normalizedX[x] = x.toFloat() / (working.width - 1).coerceAtLeast(1)
+            val nx = x.toFloat() / (working.width - 1).coerceAtLeast(1)
+            normalizedX[x] = nx
+            val gx = nx * (scene.gridWidth - 1)
+            val gx0 = floor(gx).toInt().coerceIn(0, scene.gridWidth - 1)
+            sceneX0[x] = gx0
+            sceneX1[x] = (gx0 + 1).coerceAtMost(scene.gridWidth - 1)
+            sceneTx[x] = (gx - gx0).coerceIn(0f, 1f)
+            val dx = (nx - subjectX) / 0.62f
+            radialX[x] = exp(-1.05f * dx * dx)
             if (mask != null) {
-                val mx = normalizedX[x] * (maskWidth - 1)
-                val x0 = floor(mx).toInt().coerceIn(0, maskWidth - 1)
-                x0Lookup[x] = x0
-                x1Lookup[x] = (x0 + 1).coerceAtMost(maskWidth - 1)
-                xWeightLookup[x] = (mx - x0).coerceIn(0f, 1f)
+                val mx = nx * (maskWidth - 1)
+                val mx0 = floor(mx).toInt().coerceIn(0, maskWidth - 1)
+                x0Lookup[x] = mx0
+                x1Lookup[x] = (mx0 + 1).coerceAtMost(maskWidth - 1)
+                xWeightLookup[x] = (mx - mx0).coerceIn(0f, 1f)
             }
         }
 
+        val maskY0 = IntArray(working.height)
+        val maskY1 = IntArray(working.height)
+        val maskWy = FloatArray(working.height)
+        val sceneY0 = IntArray(working.height)
+        val sceneY1 = IntArray(working.height)
+        val sceneTy = FloatArray(working.height)
+        val radialY = FloatArray(working.height)
+        val normalizedY = FloatArray(working.height)
         for (y in 0 until working.height) {
-            currentCoroutineContext().ensureActive()
-            working.getPixels(sourceRow, 0, working.width, 0, y, working.width, 1)
             val ny = y.toFloat() / (working.height - 1).coerceAtLeast(1)
-            val my = if (mask != null) ny * (maskHeight - 1) else 0f
-            val y0 = if (mask != null) floor(my).toInt().coerceIn(0, maskHeight - 1) else 0
-            val y1 = if (mask != null) (y0 + 1).coerceAtMost(maskHeight - 1) else 0
-            val wy = if (mask != null) (my - y0).coerceIn(0f, 1f) else 0f
-
-            for (x in 0 until working.width) {
-                val pixel = sourceRow[x]
-                val r = Color.red(pixel).toFloat()
-                val g = Color.green(pixel).toFloat()
-                val b = Color.blue(pixel).toFloat()
-                val luma = ((0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f).coerceIn(0f, 1f)
-
-                val person = if (mask != null) {
-                    val x0 = x0Lookup[x]
-                    val x1 = x1Lookup[x]
-                    val wx = xWeightLookup[x]
-                    val row0 = y0 * maskWidth
-                    val row1 = y1 * maskWidth
-                    val top = mask.values[row0 + x0] * (1f - wx) + mask.values[row0 + x1] * wx
-                    val bottom = mask.values[row1 + x0] * (1f - wx) + mask.values[row1 + x1] * wx
-                    smoothStep(0.08f, 0.92f, top * (1f - wy) + bottom * wy)
-                } else {
-                    val dx0 = (normalizedX[x] - 0.5f) / 0.34f
-                    val dy0 = (ny - 0.43f) / 0.48f
-                    1f - smoothStep(0.55f, 1.55f, dx0 * dx0 + dy0 * dy0)
-                }
-
-                val dx = (normalizedX[x] - subjectX) / 0.62f
-                val dy = (ny - subjectY) / 0.82f
-                val radial = exp(-1.05f * (dx * dx + dy * dy)).coerceIn(0f, 1f)
-                // Bilinear lookup of the cached scene-luminance grid. This
-                // adapts each region independently and avoids lifting already
-                // bright windows/sky just because the subject is underexposed.
-                val gx = normalizedX[x] * (scene.gridWidth - 1)
-                val gy = ny * (scene.gridHeight - 1)
-                val gx0 = floor(gx).toInt().coerceIn(0, scene.gridWidth - 1)
-                val gy0 = floor(gy).toInt().coerceIn(0, scene.gridHeight - 1)
-                val gx1 = (gx0 + 1).coerceAtMost(scene.gridWidth - 1)
-                val gy1 = (gy0 + 1).coerceAtMost(scene.gridHeight - 1)
-                val tx = (gx - gx0).coerceIn(0f, 1f)
-                val ty = (gy - gy0).coerceIn(0f, 1f)
-                val gridTop = scene.localLuma[gy0 * scene.gridWidth + gx0] * (1f - tx) +
-                    scene.localLuma[gy0 * scene.gridWidth + gx1] * tx
-                val gridBottom = scene.localLuma[gy1 * scene.gridWidth + gx0] * (1f - tx) +
-                    scene.localLuma[gy1 * scene.gridWidth + gx1] * tx
-                val localAmbient = gridTop * (1f - ty) + gridBottom * ty
-                val backlightGap = (scene.backgroundLuma - scene.subjectLuma).coerceIn(0f, 0.75f)
-                val backlightBoost = 1f + backlightGap * 0.65f
-                val sceneFill = (0.30f + (0.52f - localAmbient).coerceIn(-0.18f, 0.42f) * 0.48f)
-                    .coerceIn(0.20f, 0.55f) * backlightBoost
-                val flashField = if (mask != null) {
-                    (0.035f + 0.965f * person + 0.08f * radial * (1f - person)).coerceIn(0f, 1f)
-                } else {
-                    (0.12f + 0.88f * radial).coerceIn(0f, 1f)
-                }
-
-                val shadowWeight = 1f - smoothStep(0.20f, 0.76f, luma)
-                val midtoneWeight = smoothStep(0.035f, 0.26f, luma) * (1f - smoothStep(0.68f, 0.93f, luma))
-                val highlightProtection = 1f - smoothStep(0.76f, 0.98f, luma)
-                val ambientProtection = (1f - smoothStep(0.58f, 0.94f, localAmbient))
-                    .coerceIn(0.12f, 1f)
-                val backgroundProtection = if (mask != null) (0.10f + 0.90f * person) else 1f
-                val exposureNeed = (0.72f + scene.shadowRatio * 0.55f - scene.highlightRatio * 0.42f)
-                    .coerceIn(0.48f, 1.12f)
-                val recovery = amount * sceneFill * exposureNeed * flashField * backgroundProtection *
-                    ambientProtection * highlightProtection * (0.56f * shadowWeight + 0.24f * midtoneWeight)
-                val targetLuma = (luma + (1f - luma) * recovery).coerceIn(0f, 0.985f)
-                val gain = if (luma > 0.012f) (targetLuma / luma).coerceIn(1f, 1.72f) else 1f + recovery * 1.35f
-
-                outputRow[x] = Color.argb(
-                    Color.alpha(pixel),
-                    (r * gain).coerceIn(0f, 255f).roundToInt(),
-                    (g * gain).coerceIn(0f, 255f).roundToInt(),
-                    (b * gain).coerceIn(0f, 255f).roundToInt()
-                )
+            normalizedY[y] = ny
+            if (mask != null) {
+                val my = ny * (maskHeight - 1)
+                val my0 = floor(my).toInt().coerceIn(0, maskHeight - 1)
+                maskY0[y] = my0
+                maskY1[y] = (my0 + 1).coerceAtMost(maskHeight - 1)
+                maskWy[y] = (my - my0).coerceIn(0f, 1f)
             }
-            output.setPixels(outputRow, 0, working.width, 0, y, working.width, 1)
+            val gy = ny * (scene.gridHeight - 1)
+            val gy0 = floor(gy).toInt().coerceIn(0, scene.gridHeight - 1)
+            sceneY0[y] = gy0
+            sceneY1[y] = (gy0 + 1).coerceAtMost(scene.gridHeight - 1)
+            sceneTy[y] = (gy - gy0).coerceIn(0f, 1f)
+            val dy = (ny - subjectY) / 0.82f
+            radialY[y] = exp(-1.05f * dy * dy)
+        }
+
+        // Batched Bitmap access reduces JNI crossings and row overhead.
+        val tileHeight = 16
+        val sourceTile = IntArray(working.width * tileHeight)
+        val outputTile = IntArray(working.width * tileHeight)
+        for (tileTop in 0 until working.height step tileHeight) {
+            currentCoroutineContext().ensureActive()
+            val tileRows = minOf(tileHeight, working.height - tileTop)
+            working.getPixels(sourceTile, 0, working.width, 0, tileTop, working.width, tileRows)
+            for (tileY in 0 until tileRows) {
+                val y = tileTop + tileY
+                val rowOffset = tileY * working.width
+                val ny = normalizedY[y]
+                val y0 = maskY0[y]
+                val y1 = maskY1[y]
+                val wy = maskWy[y]
+                val maskRow0 = y0 * maskWidth
+                val maskRow1 = y1 * maskWidth
+                val gy0 = sceneY0[y]
+                val gy1 = sceneY1[y]
+                val ty = sceneTy[y]
+                val gridRow0 = gy0 * scene.gridWidth
+                val gridRow1 = gy1 * scene.gridWidth
+                val radialYValue = radialY[y]
+
+                for (x in 0 until working.width) {
+                    val pixel = sourceTile[rowOffset + x]
+                    val r = Color.red(pixel).toFloat()
+                    val g = Color.green(pixel).toFloat()
+                    val b = Color.blue(pixel).toFloat()
+                    val luma = ((0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f).coerceIn(0f, 1f)
+
+                    val person = if (mask != null) {
+                        val x0 = x0Lookup[x]
+                        val x1 = x1Lookup[x]
+                        val wx = xWeightLookup[x]
+                        val top = mask.values[maskRow0 + x0] * (1f - wx) + mask.values[maskRow0 + x1] * wx
+                        val bottom = mask.values[maskRow1 + x0] * (1f - wx) + mask.values[maskRow1 + x1] * wx
+                        smoothStep(0.08f, 0.92f, top * (1f - wy) + bottom * wy)
+                    } else {
+                        val dx0 = (normalizedX[x] - 0.5f) / 0.34f
+                        val dy0 = (ny - 0.43f) / 0.48f
+                        1f - smoothStep(0.55f, 1.55f, dx0 * dx0 + dy0 * dy0)
+                    }
+
+                    val gx0 = sceneX0[x]
+                    val gx1 = sceneX1[x]
+                    val tx = sceneTx[x]
+                    val gridTop = scene.localLuma[gridRow0 + gx0] * (1f - tx) +
+                        scene.localLuma[gridRow0 + gx1] * tx
+                    val gridBottom = scene.localLuma[gridRow1 + gx0] * (1f - tx) +
+                        scene.localLuma[gridRow1 + gx1] * tx
+                    val localAmbient = gridTop * (1f - ty) + gridBottom * ty
+                    val backlightGap = (scene.backgroundLuma - scene.subjectLuma).coerceIn(0f, 0.75f)
+                    val backlightBoost = 1f + backlightGap * 0.65f
+                    val sceneFill = (0.30f + (0.52f - localAmbient).coerceIn(-0.18f, 0.42f) * 0.48f)
+                        .coerceIn(0.20f, 0.55f) * backlightBoost
+                    val radial = (radialX[x] * radialYValue).coerceIn(0f, 1f)
+                    val flashField = if (mask != null) {
+                        (0.035f + 0.965f * person + 0.08f * radial * (1f - person)).coerceIn(0f, 1f)
+                    } else {
+                        (0.12f + 0.88f * radial).coerceIn(0f, 1f)
+                    }
+
+                    val shadowWeight = 1f - smoothStep(0.20f, 0.76f, luma)
+                    val midtoneWeight = smoothStep(0.035f, 0.26f, luma) * (1f - smoothStep(0.68f, 0.93f, luma))
+                    val highlightProtection = 1f - smoothStep(0.76f, 0.98f, luma)
+                    val ambientProtection = (1f - smoothStep(0.58f, 0.94f, localAmbient)).coerceIn(0.12f, 1f)
+                    val backgroundProtection = if (mask != null) (0.10f + 0.90f * person) else 1f
+                    val exposureNeed = (0.72f + scene.shadowRatio * 0.55f - scene.highlightRatio * 0.42f)
+                        .coerceIn(0.48f, 1.12f)
+                    val recovery = amount * sceneFill * exposureNeed * flashField * backgroundProtection *
+                        ambientProtection * highlightProtection * (0.56f * shadowWeight + 0.24f * midtoneWeight)
+                    val targetLuma = (luma + (1f - luma) * recovery).coerceIn(0f, 0.985f)
+                    val gain = if (luma > 0.012f) (targetLuma / luma).coerceIn(1f, 1.72f) else 1f + recovery * 1.35f
+
+                    outputTile[rowOffset + x] = Color.argb(
+                        Color.alpha(pixel),
+                        (r * gain).coerceIn(0f, 255f).roundToInt(),
+                        (g * gain).coerceIn(0f, 255f).roundToInt(),
+                        (b * gain).coerceIn(0f, 255f).roundToInt()
+                    )
+                }
+            }
+            output.setPixels(outputTile, 0, working.width, 0, tileTop, working.width, tileRows)
         }
         if (working !== source) working.recycle()
         return output
