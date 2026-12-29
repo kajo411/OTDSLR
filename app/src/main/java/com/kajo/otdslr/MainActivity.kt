@@ -365,6 +365,39 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        @JavascriptInterface fun relightPhoto(strength: Float) {
+            scope.launch {
+                val source = originalBitmap
+                val base = editedBitmap ?: originalBitmap
+                if (source == null || base == null) {
+                    dispatch("onError", JSONObject().put("message", "Choose a photo first.").toString())
+                    return@launch
+                }
+                dispatch("onBusy", JSONObject().put("busy", true).toString())
+                try {
+                    logDebug("RELIGHT", "Dynamic relight requested; strength=$strength")
+                    dispatch("onProgress", JSONObject().put("progress", 0.08).put("detail", "Detecting people and balancing exposure").toString())
+                    val result = withContext(Dispatchers.Default) {
+                        SubjectRelight.apply(source, base, strength)
+                    }
+                    if (result == null) {
+                        dispatch("onError", JSONObject().put("message", "Subject detection was unavailable for this photo.").toString())
+                    } else {
+                        if (base !== source && base !== result && !base.isRecycled) base.recycle()
+                        editedBitmap = result
+                        val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result, 2048, 90) }
+                        dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
+                        logDebug("RELIGHT", "Dynamic relight completed")
+                    }
+                } catch (error: Exception) {
+                    logDebug("RELIGHT_ERROR", "${error.javaClass.simpleName}: ${error.message}")
+                    dispatch("onError", JSONObject().put("message", error.message ?: "Relight could not be applied.").toString())
+                } finally {
+                    dispatch("onBusy", JSONObject().put("busy", false).toString())
+                }
+            }
+        }
+
         @JavascriptInterface fun savePhoto() {
             scope.launch {
                 val bitmap = editedBitmap ?: originalBitmap
