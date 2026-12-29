@@ -14,10 +14,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("otdslrApiBaseUrl").orNull ?: ""}\"")
+        buildConfigField("String", "API_ACCESS_TOKEN", "\"${providers.gradleProperty("otdslrAccessToken").orNull ?: ""}\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
