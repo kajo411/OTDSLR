@@ -152,10 +152,10 @@ private fun OtdslrEditor(
     var analysis by remember { mutableStateOf<SceneDecision?>(null) }
     var sliderPosition by remember { mutableFloatStateOf(0.5f) }
     var isProcessing by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Choose a photo to begin") }
+    var status by remember { mutableStateOf("Choose A Photo To Begin") }
     var progress by remember { mutableFloatStateOf(0f) }
     var processingDetail by remember { mutableStateOf("") }
-    var appliedProfile by remember { mutableStateOf("LEICA AUTO") }
+    var appliedProfile by remember { mutableStateOf("Leica Auto") }
     val scope = rememberCoroutineScope()
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
@@ -168,33 +168,33 @@ private fun OtdslrEditor(
 
     suspend fun processPhoto(bitmap: Bitmap, forceMonochrome: Boolean = false) {
         progress = 0.04f
-        status = "Analyzing photo"
-        processingDetail = "Detecting portrait, lighting and scene"
+        status = "Analyzing Photo"
+        processingDetail = "Detecting Portrait, Lighting And Scene"
         val analyzed = PhotoSceneAnalyzer.analyze(bitmap)
         val decision = if (forceMonochrome) analyzed.copy(look = "LEICA_MONOCHROM", reason = "Monochrome rendering requested manually.") else analyzed
         analysis = decision
         appliedProfile = when (decision.look) {
-            "LEICA_PORTRAIT" -> "LEICA PORTRAIT"
-            "LEICA_LANDSCAPE" -> "LEICA LANDSCAPE"
-            "LEICA_NIGHT" -> "LEICA NIGHT"
-            "LEICA_MONOCHROM" -> "LEICA MONOCHROM"
-            else -> "LEICA NATURAL"
+            "LEICA_PORTRAIT" -> "Leica Portrait"
+            "LEICA_LANDSCAPE" -> "Leica Landscape"
+            "LEICA_NIGHT" -> "Leica Night"
+            "LEICA_MONOCHROM" -> "Leica Monochrom"
+            else -> "Leica Natural"
         }
         progress = 0.20f
-        status = "Preparing Lightroom-style corrections"
-        processingDetail = "Selecting a non-conflicting tone and color profile"
+        status = "Preparing Lightroom-Style Corrections"
+        processingDetail = "Selecting A Non-Conflicting Tone And Color Profile"
         val result = withContext(Dispatchers.Default) {
             LocalPhotoEditor.edit(bitmap, decision.look, decision.prompt) { value, detail ->
                 progress = value
                 status = detail
                 processingDetail = when {
-                    detail.contains("exposure", true) || detail.contains("temperature", true) -> "Auto exposure · White balance"
-                    detail.contains("tone", true) || detail.contains("highlight", true) -> "Tone curve · Shadows · Highlights"
-                    detail.contains("portrait", true) -> "Natural skin tone · Portrait contrast"
-                    detail.contains("landscape", true) -> "Landscape color · Tonal separation"
-                    detail.contains("night", true) -> "Low-light tone · Highlight protection"
-                    detail.contains("monochrom", true) -> "Black-and-white tone · Grayscale"
-                    detail.contains("natural", true) || detail.contains("camera color", true) -> "Natural color · Balanced rendering"
+                    detail.contains("exposure", true) || detail.contains("temperature", true) -> "Auto Exposure · White Balance"
+                    detail.contains("tone", true) || detail.contains("highlight", true) -> "Tone Curve · Shadows · Highlights"
+                    detail.contains("portrait", true) -> "Natural Skin Tone · Portrait Contrast"
+                    detail.contains("landscape", true) -> "Landscape Color · Tonal Separation"
+                    detail.contains("night", true) -> "Low-Light Tone · Highlight Protection"
+                    detail.contains("monochrom", true) -> "Black-And-White Tone · Grayscale"
+                    detail.contains("natural", true) || detail.contains("camera color", true) -> "Natural Color · Balanced Rendering"
                     else -> detail
                 }
             }
@@ -210,8 +210,8 @@ private fun OtdslrEditor(
         if (uri != null && !isProcessing) scope.launch {
             isProcessing = true
             progress = 0f
-            status = "Opening photo"
-            processingDetail = "Reading image and orientation"
+            status = "Opening Photo"
+            processingDetail = "Reading Image And Orientation"
             try {
                 val bitmap = loadPhoto(uri)
                 original = bitmap
@@ -225,7 +225,7 @@ private fun OtdslrEditor(
                     processPhoto(bitmap)
                 }
             } catch (error: Exception) {
-                status = "Couldn’t process photo"
+                status = "Couldn’t Process Photo"
             } finally {
                 isProcessing = false
             }
@@ -272,13 +272,13 @@ private fun OtdslrEditor(
                     ) {
                         Image(
                             bitmap = result.asImageBitmap(),
-                            contentDescription = "Edited photo",
+                            contentDescription = "Edited Photo",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit
                         )
                         Image(
                             bitmap = source.asImageBitmap(),
-                            contentDescription = "Original photo comparison",
+                            contentDescription = "Original Photo Comparison",
                             modifier = Modifier.fillMaxSize().drawWithContent {
                                 clipRect(right = size.width * sliderPosition) {
                                     this@drawWithContent.drawContent()
@@ -291,7 +291,7 @@ private fun OtdslrEditor(
                             color = Color.Black.copy(alpha = 0.65f),
                             shape = RoundedCornerShape(6.dp)
                         ) {
-                            Text("BEFORE", Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            Text("Before", Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                 color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                         Surface(
@@ -299,7 +299,7 @@ private fun OtdslrEditor(
                             color = Color.Black.copy(alpha = 0.65f),
                             shape = RoundedCornerShape(6.dp)
                         ) {
-                            Text("AFTER", Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            Text("After", Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                 color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                         Box(
@@ -324,7 +324,7 @@ private fun OtdslrEditor(
                 } else if (source != null) {
                     Image(
                         bitmap = source.asImageBitmap(),
-                        contentDescription = "Original photo",
+                        contentDescription = "Original Photo",
                         modifier = Modifier.fillMaxSize()
                             .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = panX; translationY = panY }
                             .transformable(zoomState),
@@ -354,7 +354,7 @@ private fun OtdslrEditor(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(processingDetail, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                    Text("PROFILE · $appliedProfile", color = Gold, style = MaterialTheme.typography.labelSmall)
+                    Text("Profile · $appliedProfile", color = Gold, style = MaterialTheme.typography.labelSmall)
                 }
             }
 
@@ -370,7 +370,7 @@ private fun OtdslrEditor(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    (analysis?.scene ?: "Photo") + "  ·  Exposure  ·  White balance  ·  Tone curve  ·  Color",
+                    (analysis?.scene ?: "Photo") + "  ·  Exposure  ·  White Balance  ·  Tone Curve  ·  Color",
                     color = Muted,
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
@@ -393,12 +393,12 @@ private fun OtdslrEditor(
                         scope.launch {
                             isProcessing = true
                             progress = 0f
-                            status = "Starting auto edit"
-                            processingDetail = "Preparing image pipeline"
+                            status = "Starting Auto Edit"
+                            processingDetail = "Preparing Image Pipeline"
                             try {
                                 processPhoto(source)
                             } catch (error: Exception) {
-                                status = error.message ?: "Photo processing failed. Please try again."
+                                status = error.message ?: "Photo Processing Failed. Please Try Again."
                             } finally {
                                 isProcessing = false
                             }
@@ -411,9 +411,9 @@ private fun OtdslrEditor(
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
             ) {
                 Text(when {
-                    isProcessing -> "PROCESSING…"
-                    original == null -> "CHOOSE PHOTO"
-                    else -> "APPLY"
+                    isProcessing -> "Processing…"
+                    original == null -> "Choose Photo"
+                    else -> "Apply"
                 }, fontWeight = FontWeight.Bold)
             }
 
@@ -425,10 +425,10 @@ private fun OtdslrEditor(
                         if (!isProcessing) scope.launch {
                             isProcessing = true
                             progress = 0f
-                            status = "Applying monochrome"
-                            processingDetail = "Converting luminance to black and white"
+                            status = "Applying Monochrome"
+                            processingDetail = "Converting Luminance To Black And White"
                             try { processPhoto(source, forceMonochrome = true) }
-                            catch (error: Exception) { status = error.message ?: "Monochrome conversion failed" }
+                            catch (error: Exception) { status = error.message ?: "Monochrome Conversion Failed" }
                             finally { isProcessing = false }
                         }
                     },
@@ -436,20 +436,20 @@ private fun OtdslrEditor(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
-                ) { Text("LEICA SIGNATURE BW", fontWeight = FontWeight.Bold) }
+                ) { Text("Leica Signature Bw", fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
                         val result = enhanced ?: return@Button
                         scope.launch {
                             isProcessing = true
-                            status = "Saving photo"
+                            status = "Saving Photo"
                             progress = 0.96f
-                            processingDetail = "Writing full-quality JPEG to Pictures/OTDSLR"
+                            processingDetail = "Writing Full-Quality Jpeg To Pictures/OTDSLR"
                             try {
                                 status = if (savePhoto(result)) "Saved" else "Couldn't save"
                                 progress = if (status == "Saved") 1f else 0f
-                                processingDetail = if (status == "Saved") "Saved to Pictures/OTDSLR" else "Please try saving again"
+                                processingDetail = if (status == "Saved") "Saved To Pictures/OTDSLR" else "Please Try Saving Again"
                             } catch (_: Exception) {
                                 status = "Couldn't save"
                             } finally {
@@ -461,13 +461,13 @@ private fun OtdslrEditor(
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)
-                ) { Text("SAVE PHOTO", fontWeight = FontWeight.Bold) }
+                ) { Text("Save Photo", fontWeight = FontWeight.Bold) }
                 TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
-                    Text("Change photo", color = Muted)
+                    Text("Change Photo", color = Muted)
                 }
             } else if (original != null) {
                 TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
-                    Text("Change photo", color = Muted)
+                    Text("Change Photo", color = Muted)
                 }
             }
 
