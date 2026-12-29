@@ -52,6 +52,8 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var webView: WebView? = null
+    // Keep the JavaScript interface strongly referenced for the WebView lifetime.
+    private val nativeBridge = NativeBridge()
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
     private val pageReady = AtomicBoolean(false)
@@ -180,7 +182,7 @@ class MainActivity : ComponentActivity() {
                                 }, 1400)
                             }
                         }
-                        addJavascriptInterface(NativeBridge(), "OTDSLR")
+                        addJavascriptInterface(nativeBridge, "OTDSLR")
                         logDebug("WEBVIEW", "Loading local React entry point")
                         loadUrl("https://appassets.androidplatform.net/assets/react-ui/index.html")
                     }
