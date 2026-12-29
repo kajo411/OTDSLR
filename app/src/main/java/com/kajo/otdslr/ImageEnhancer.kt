@@ -42,6 +42,11 @@ object ImageEnhancer {
         val digicam = profile.startsWith("DIGICAM_")
         val digicamFlash = profile == "DIGICAM_FLASH"
         val digicamY2k = profile == "DIGICAM_Y2K"
+        val hasselblad = profile.startsWith("HASSELBLAD_")
+        val hasselbladPortrait = profile == "HASSELBLAD_PORTRAIT"
+        val hasselbladLandscape = profile == "HASSELBLAD_LANDSCAPE"
+        val hasselbladBw = profile == "HASSELBLAD_BW"
+        val monochromeOutput = monochrom || hasselbladBw
         onProgress(0.22f, "Measuring exposure and white balance")
         val stats = analyze(source)
         val sceneChroma = stats.averageChroma.coerceIn(0.02f, 0.65f)
@@ -64,6 +69,10 @@ object ImageEnhancer {
             night -> 1.075f
             landscape -> 1.085f
             monochrom -> 1.105f
+            hasselbladPortrait -> 1.025f
+            hasselbladLandscape -> 1.075f
+            hasselbladBw -> 1.095f
+            hasselblad -> 1.035f
             digicamFlash -> 1.145f
             digicamY2k -> 1.105f
             profile == "DIGICAM_CCD" -> 1.115f
@@ -73,6 +82,10 @@ object ImageEnhancer {
         // with a little color recovery for genuinely muted scenes.
         val saturationBase = when {
             monochrom -> 0f
+            hasselbladBw -> 0f
+            hasselbladPortrait -> 1.015f
+            hasselbladLandscape -> 1.105f
+            hasselblad -> 1.025f
             portrait -> 1.025f
             landscape -> 1.14f
             night -> 1.035f
@@ -81,13 +94,16 @@ object ImageEnhancer {
             profile == "DIGICAM_CCD" -> 1.20f
             else -> 1.045f
         }
-        val saturation = if (monochrom) 0f else
+        val saturation = if (monochromeOutput) 0f else
             (saturationBase + (0.24f - sceneChroma) * 0.12f).coerceIn(0.96f, 1.24f)
         val shadowLift = when {
             portrait -> 0.008f
             night -> 0.012f
             landscape -> 0.006f
             monochrom -> 0.008f
+            hasselbladPortrait -> 0.010f
+            hasselbladLandscape -> 0.004f
+            hasselblad -> 0.006f
             digicamFlash -> 0.002f
             digicamY2k -> 0.010f
             digicam -> 0.004f
@@ -98,6 +114,9 @@ object ImageEnhancer {
             night -> 0.075f
             landscape -> 0.055f
             monochrom -> 0.050f
+            hasselbladPortrait -> 0.060f
+            hasselbladLandscape -> 0.065f
+            hasselblad -> 0.070f
             digicamFlash -> 0.028f
             digicamY2k -> 0.060f
             digicam -> 0.042f
@@ -108,6 +127,9 @@ object ImageEnhancer {
             night -> 0.0002f
             landscape -> 0.00015f
             monochrom -> 0f
+            hasselbladPortrait -> 0.00035f
+            hasselbladLandscape -> 0.00012f
+            hasselblad -> 0.00018f
             digicamFlash -> 0.0012f
             digicamY2k -> 0.0040f
             digicam -> 0.0018f
@@ -151,6 +173,10 @@ object ImageEnhancer {
             "LEICA_LANDSCAPE" -> "Applying Leica landscape color profile"
             "LEICA_NIGHT" -> "Applying Leica night tonal profile"
             "LEICA_MONOCHROM" -> "Applying Leica monochrom tonal profile"
+            "HASSELBLAD_NATURAL_COLOR" -> "Applying Hasselblad-inspired natural color"
+            "HASSELBLAD_PORTRAIT" -> "Applying Hasselblad-inspired portrait color"
+            "HASSELBLAD_LANDSCAPE" -> "Applying Hasselblad-inspired landscape color"
+            "HASSELBLAD_BW" -> "Applying Hasselblad-inspired monochrome tone"
             else -> "Applying Leica natural color profile"
         }
 
@@ -173,7 +199,7 @@ object ImageEnhancer {
                 val sourceRForColor = Color.red(pixel)
                 val sourceGForColor = Color.green(pixel)
                 val sourceBForColor = Color.blue(pixel)
-                val skinColor = portrait && isLikelySkin(sourceRForColor, sourceGForColor, sourceBForColor)
+                val skinColor = (portrait || hasselbladPortrait) && isLikelySkin(sourceRForColor, sourceGForColor, sourceBForColor)
                 // HNCS-inspired adaptive chroma: retain subtle hue differences
                 // through shadows and highlights instead of applying one strong
                 // saturation push to every pixel. This is an independent,
@@ -197,6 +223,8 @@ object ImageEnhancer {
                 val warmHighlight = when {
                     portrait -> 0.38f
                     digicamY2k -> 5.0f
+                    hasselbladPortrait -> 0.28f
+                    hasselblad -> 0.12f
                     digicamFlash -> 1.2f
                     digicam -> 2.2f
                     night -> 0.12f
@@ -207,6 +235,8 @@ object ImageEnhancer {
                     night -> 0.22f
                     landscape -> 0.08f
                     digicamY2k -> 2.4f
+                    hasselbladLandscape -> 0.12f
+                    hasselblad -> 0.04f
                     digicam -> 1.2f
                     else -> 0.025f
                 }
@@ -254,6 +284,24 @@ object ImageEnhancer {
                         r += (2.6f * highlightTone + 0.7f * shadowTone).roundToInt()
                         g -= (0.35f * shadowTone).roundToInt()
                         b += (2.0f * shadowTone - 1.0f * highlightTone).roundToInt()
+                    }
+                    "HASSELBLAD_NATURAL_COLOR" -> {
+                        r += (0.45f * highlightTone).roundToInt()
+                        g += (0.18f * midtoneWeight).roundToInt()
+                        b -= (0.30f * highlightTone).roundToInt()
+                    }
+                    "HASSELBLAD_PORTRAIT" -> {
+                        r += (0.55f * highlightTone).roundToInt()
+                        g += (0.22f * highlightTone).roundToInt()
+                        b -= (0.28f * highlightTone).roundToInt()
+                    }
+                    "HASSELBLAD_LANDSCAPE" -> {
+                        g += (1.0f * midtoneWeight).roundToInt()
+                        b += (0.75f * midtoneWeight).roundToInt()
+                    }
+                    "HASSELBLAD_BW" -> {
+                        r += (0.35f * highlightTone).roundToInt()
+                        b -= (0.35f * shadowTone).roundToInt()
                     }
                 }
                 // Lightroom-inspired highlight recovery: a smooth shoulder starts
@@ -311,7 +359,7 @@ object ImageEnhancer {
                         b = (b * (1f - blend) + sourceB * blend).roundToInt().coerceIn(0, 255)
                     }
                 }
-                if (monochrom) {
+                if (monochromeOutput) {
                     // Enforce neutral grayscale after all tone and highlight operations.
                     val gray = (54 * r + 183 * g + 19 * b + 128) shr 8
                     r = gray
