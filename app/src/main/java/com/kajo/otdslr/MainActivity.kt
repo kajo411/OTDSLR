@@ -108,8 +108,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchGalleryPicker() {
-        val galleryIntent = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
-            type = "image/*"
+        val galleryIntent = Intent(Intent.ACTION_PICK).apply {
+            setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
         }
         try {
             logDebug("PHOTO_PICKER", "Launching chooser for installed gallery apps")
