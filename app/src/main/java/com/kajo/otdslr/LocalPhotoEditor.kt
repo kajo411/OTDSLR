@@ -16,8 +16,8 @@ data class PhotoEditResult(
  * image model, depth-estimation model, or super-resolution model is used.
  */
 object LocalPhotoEditor {
-    fun edit(source: Bitmap, look: String): PhotoEditResult {
-        val result = ImageEnhancer.enhance(source, look)
+    fun edit(source: Bitmap, look: String, prompt: String = ""): PhotoEditResult {
+        val result = ImageEnhancer.enhance(source, look, prompt)
         val bokehApplied = runCatching {
             PortraitBokeh.applyInPlace(result, strength = 0.38f)
         }.getOrDefault(false)
