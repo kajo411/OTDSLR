@@ -9,14 +9,9 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * Lightroom-inspired local rendering pipeline for decoded bitmap photos.
- *
- * Stages are deliberately separated:
- * 1) automatic exposure and restrained white-balance correction,
- * 2) a gentle photographic tone curve with highlight roll-off and shadow lift,
- * 3) one selected creative rendering profile (Leica-inspired or portrait).
- *
- * This operates on decoded RGB images, not camera RAW sensor data.
+ * Local Lightroom-inspired rendering. Each photo receives one automatically
+ * selected creative profile after shared exposure, white-balance and tone work.
+ * This edits decoded RGB pixels; it is not RAW processing or AI denoising.
  */
 object ImageEnhancer {
     private data class AutoStats(
@@ -32,19 +27,55 @@ object ImageEnhancer {
         prompt: String = "",
         onProgress: (Float, String) -> Unit = { _, _ -> }
     ): Bitmap {
-        val portrait = look.equals("LEICA_PORTRAIT", ignoreCase = true)
+        val profile = look.uppercase()
+        val portrait = profile == "LEICA_PORTRAIT"
+        val night = profile == "LEICA_NIGHT"
+        val landscape = profile == "LEICA_LANDSCAPE"
+        val monochrom = profile == "LEICA_MONOCHROM"
+
         onProgress(0.22f, "Measuring exposure and white balance")
         val stats = analyze(source)
         onProgress(0.34f, "Correcting exposure and color temperature")
-        val exposureGain = 2.0.pow(stats.exposure.toDouble()).toFloat().coerceIn(0.78f, 1.28f)
+        val exposureLimit = if (night) 1.36f else 1.28f
+        val exposureGain = 2.0.pow(stats.exposure.toDouble()).toFloat()
+            .coerceIn(0.78f, exposureLimit)
 
-        // Keep the base correction neutral. The creative profile is applied once,
-        // after the Lightroom-inspired tonal foundation, so presets do not stack.
-        val contrast = if (portrait) 1.035f else 1.045f
-        val saturation = if (portrait) 0.955f else 0.975f
-        val shadowLift = if (portrait) 0.020f else 0.012f
-        val highlightRollOff = if (portrait) 0.075f else 0.055f
-        val warmth = if (portrait) 0.0018f else 0.0010f
+        // One profile per image: avoid stacking unrelated camera looks.
+        val contrast = when {
+            portrait -> 1.025f
+            night -> 1.025f
+            landscape -> 1.065f
+            monochrom -> 1.075f
+            else -> 1.04f
+        }
+        val saturation = when {
+            monochrom -> 0f
+            portrait -> 0.96f
+            landscape -> 1.025f
+            night -> 0.94f
+            else -> 0.98f
+        }
+        val shadowLift = when {
+            portrait -> 0.020f
+            night -> 0.030f
+            landscape -> 0.010f
+            monochrom -> 0.014f
+            else -> 0.014f
+        }
+        val highlightRollOff = when {
+            portrait -> 0.075f
+            night -> 0.085f
+            landscape -> 0.065f
+            monochrom -> 0.070f
+            else -> 0.055f
+        }
+        val warmth = when {
+            portrait -> 0.0014f
+            night -> 0.0005f
+            landscape -> 0.0003f
+            monochrom -> 0f
+            else -> 0.0008f
+        }
 
         val redLut = buildToneLut(stats.redGain * exposureGain, contrast, shadowLift, highlightRollOff)
         val greenLut = buildToneLut(stats.greenGain * exposureGain, contrast, shadowLift, highlightRollOff)
@@ -53,6 +84,14 @@ object ImageEnhancer {
         onProgress(0.48f, "Building tone curve and highlight protection")
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val row = IntArray(source.width)
+        val profileStage = when (profile) {
+            "LEICA_PORTRAIT" -> "Applying Leica portrait color profile"
+            "LEICA_LANDSCAPE" -> "Applying Leica landscape color profile"
+            "LEICA_NIGHT" -> "Applying Leica night tonal profile"
+            "LEICA_MONOCHROM" -> "Applying Leica monochrom tonal profile"
+            else -> "Applying Leica natural color profile"
+        }
+
         for (y in 0 until source.height) {
             source.getPixels(row, 0, source.width, 0, y, source.width, 1)
             for (x in row.indices) {
@@ -67,18 +106,15 @@ object ImageEnhancer {
                 g = (luma + (g - luma) * saturation).roundToInt().coerceIn(0, 255)
                 b = (luma + (b - luma) * saturation).roundToInt().coerceIn(0, 255)
 
-                // A restrained Leica-inspired warmth; portrait strength is lower
-                // to avoid pushing natural skin tones orange.
+                // Restrained profile-specific color bias; monochrom stays neutral.
                 r = (r + warmth * 255f).roundToInt().coerceIn(0, 255)
-                b = (b - warmth * 170f).roundToInt().coerceIn(0, 255)
+                b = (b - warmth * 150f).roundToInt().coerceIn(0, 255)
                 row[x] = Color.argb(alpha, r, g, b)
             }
             output.setPixels(row, 0, source.width, 0, y, source.width, 1)
             if (y % 24 == 0 || y == source.height - 1) {
                 val fraction = (y + 1f) / source.height.coerceAtLeast(1)
-                val progress = 0.52f + fraction * 0.43f
-                val stage = if (portrait) "Applying Leica portrait color profile" else "Applying Leica-inspired camera color"
-                onProgress(progress, stage)
+                onProgress(0.52f + fraction * 0.43f, profileStage)
             }
         }
         onProgress(0.98f, "Finalizing image")
@@ -90,26 +126,20 @@ object ImageEnhancer {
         contrast: Float,
         shadowLift: Float,
         highlightRollOff: Float
-    ): IntArray {
-        return IntArray(256) { index ->
-            var value = (index / 255f * channelGain).coerceIn(0f, 1f)
-            value = ((value - 0.45f) * contrast + 0.45f).coerceIn(0f, 1f)
-
-            if (value < 0.48f) {
-                val depth = (0.48f - value) / 0.48f
-                value += shadowLift * depth * depth
-            }
-
-            if (value > 0.70f) {
-                val highlight = ((value - 0.70f) / 0.30f).coerceIn(0f, 1f)
-                value -= highlightRollOff * highlight * highlight * 0.30f
-            }
-
-            // Very gentle S-curve for midtone separation, avoiding crushed blacks.
-            val midtoneShape = (value - 0.5f) * (1f - abs(2f * value - 1f))
-            value = (value + midtoneShape * 0.035f).coerceIn(0f, 1f)
-            (value * 255f).roundToInt().coerceIn(0, 255)
+    ): IntArray = IntArray(256) { index ->
+        var value = (index / 255f * channelGain).coerceIn(0f, 1f)
+        value = ((value - 0.45f) * contrast + 0.45f).coerceIn(0f, 1f)
+        if (value < 0.48f) {
+            val depth = (0.48f - value) / 0.48f
+            value += shadowLift * depth * depth
         }
+        if (value > 0.70f) {
+            val highlight = ((value - 0.70f) / 0.30f).coerceIn(0f, 1f)
+            value -= highlightRollOff * highlight * highlight * 0.30f
+        }
+        val midtoneShape = (value - 0.5f) * (1f - abs(2f * value - 1f))
+        value = (value + midtoneShape * 0.035f).coerceIn(0f, 1f)
+        (value * 255f).roundToInt().coerceIn(0, 255)
     }
 
     private fun analyze(bitmap: Bitmap): AutoStats {
@@ -147,12 +177,10 @@ object ImageEnhancer {
         val meanLuma = (totalLuma / n).toFloat().coerceAtLeast(0.06f)
         val exposure = (kotlin.math.ln(0.43f / meanLuma) / kotlin.math.ln(2f) * 0.38f)
             .coerceIn(-0.35f, 0.35f)
-
         val avgR = (red / n).coerceAtLeast(0.04)
         val avgG = (green / n).coerceAtLeast(0.04)
         val avgB = (blue / n).coerceAtLeast(0.04)
         val neutral = (avgR + avgG + avgB) / 3.0
-        // Restrained gray-world correction; preserve intentional ambient lighting.
         val redGain = (neutral / avgR).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
         val greenGain = (neutral / avgG).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
         val blueGain = (neutral / avgB).pow(0.12).toFloat().coerceIn(0.97f, 1.03f)
