@@ -12,7 +12,8 @@ One-tap, on-device photo enhancement for Android.
 - Android photo picker and bounded image decoding (maximum 4096 px on the long edge).
 - Local Canvas/ColorMatrix tone rendering on a background dispatcher (CPU-based in this build).
 - Five selectable restrained color looks.
-- Original/result preview toggle.
+- Redesigned dark studio interface with balanced spacing, centered preview, consistent button sizing, and horizontally scrollable camera looks.
+- Original/result comparison toggle.
 - Save enhanced JPEGs to the device gallery under `Pictures/OTDSLR`.
 - GitHub Actions debug APK build on pushes and pull requests.
 
