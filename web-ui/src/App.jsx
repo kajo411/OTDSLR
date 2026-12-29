@@ -1,0 +1,179 @@
+import React, { Component, useEffect, useRef, useState } from "react";
+
+const LOOKS = [
+  ["Auto", "Scene-aware"], ["Natural", "True-to-life color"], ["Portrait", "Soft skin tones"],
+  ["Night", "Controlled highlights"], ["Landscape", "Balanced depth"], ["Monochrom", "Neutral black & white"],
+  ["CCD", "Digital camera color"], ["Flash", "Direct flash character"], ["Y2K", "Early digital mood"]
+];
+
+function log(level, message) {
+  const safe = String(message == null ? "" : message).slice(0, 1800);
+  try { window.OTDSLR && window.OTDSLR.log && window.OTDSLR.log(safe, level); } catch (_) {}
+  if (level.indexOf("ERROR") >= 0) console.error("[OTDSLR]", safe);
+}
+
+function GlassButton(props) {
+  const move = event => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--px", (event.clientX - rect.left) + "px");
+    event.currentTarget.style.setProperty("--py", (event.clientY - rect.top) + "px");
+  };
+  return <button type="button" className={"glass-button " + (props.className || "")} onClick={props.onClick} onPointerMove={move} disabled={props.disabled} aria-label={props["aria-label"]}>{props.children}</button>;
+}
+
+function Icon({ name }) {
+  const shapes = {
+    photo: <><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></>,
+    sparkle: <><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/></>,
+    save: <><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></>,
+    close: <path d="m18 6-12 12M6 6l12 12"/>,
+    compare: <><path d="M12 3v18M3 7h6M3 7l2-2M3 7l2 2M21 17h-6M21 17l-2-2M21 17l-2 2"/></>,
+    check: <path d="m5 12 4 4L19 6"/>
+  };
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shapes[name] || shapes.sparkle}</svg>;
+}
+
+class ErrorBoundary extends Component {
+  constructor(props) { super(props); this.state = { failed: false }; }
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { log("FATAL_RENDER_ERROR", error && error.stack || error); }
+  render() {
+    if (this.state.failed) return <main className="fatal-screen"><b>OTDSLR</b><p>The editor could not render.</p><button onClick={() => location.reload()}>Reload editor</button></main>;
+    return this.props.children;
+  }
+}
+
+function App() {
+  const [tab, setTab] = useState("Edit");
+  const [look, setLook] = useState("Auto");
+  const [original, setOriginal] = useState("");
+  const [edited, setEdited] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [progressText, setProgressText] = useState("Preparing");
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [toast, setToast] = useState("");
+  const [debugOpen, setDebugOpen] = useState(false);
+  const [debugText, setDebugText] = useState("");
+  const [bridgeReady, setBridgeReady] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const timer = useRef(null);
+  const touch = useRef(null);
+  const hasPhoto = !!original;
+  const currentImage = showOriginal || !edited ? original : edited;
+  const activeLook = LOOKS.find(item => item[0] === look) || LOOKS[0];
+
+  function notify(message) {
+    setToast(message);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToast(""), 2600);
+  }
+
+  useEffect(() => {
+    log("REACT", "Fresh React editor mounted");
+    window.otdslr = {
+      onNativeReady: () => { setBridgeReady(true); log("BRIDGE", "Native bridge ready"); },
+      onBusy: data => setBusy(!!(data && data.busy)),
+      onPhotoSelected: data => {
+        if (!data || !data.dataUrl) return;
+        setOriginal(data.dataUrl); setEdited(""); setShowOriginal(false); setSaved(false);
+        setProgress(0); setZoom(1); notify("Photo loaded");
+        log("PHOTO", "Preview received " + data.width + "x" + data.height);
+      },
+      onPhotoApplied: data => {
+        if (data && data.dataUrl) setEdited(data.dataUrl);
+        setShowOriginal(false); setProgress(1); setProgressText("Complete");
+        setSaved(false); notify("Your camera look is ready");
+        log("PROCESS", "Edited preview received: " + (data && data.look || "unknown"));
+      },
+      onProgress: data => { setProgress(Math.max(0, Math.min(1, Number(data && data.progress) || 0))); setProgressText(data && data.detail || "Processing"); },
+      onSaved: () => { setSaved(true); notify("Saved to Pictures / OTDSLR"); log("SAVE", "Save callback received"); },
+      onError: data => { setBusy(false); notify(data && data.message || "Something went wrong"); log("NATIVE_ERROR", data && data.message || "Unknown error"); },
+      onPhotoCancelled: () => log("PHOTO", "Picker cancelled")
+    };
+    window.onerror = (message, source, line, column, error) => log("JS_ERROR", String(message) + " at " + source + ":" + line + ":" + column + " " + (error && error.stack || ""));
+    window.onunhandledrejection = event => log("JS_PROMISE_ERROR", event.reason && event.reason.stack || event.reason || "Unknown promise rejection");
+    requestAnimationFrame(() => {
+      const rect = document.querySelector(".app-shell") && document.querySelector(".app-shell").getBoundingClientRect();
+      log("RENDER_DIAGNOSTIC", JSON.stringify({ root: !!document.getElementById("root"), width: rect && rect.width, height: rect && rect.height }));
+    });
+    try {
+      if (window.OTDSLR && window.OTDSLR.reactReady) {
+        window.OTDSLR.reactReady();
+        setBridgeReady(true);
+      } else log("BRIDGE_ERROR", "Android bridge unavailable");
+    } catch (error) { log("BRIDGE_ERROR", error && error.stack || error); }
+    return () => { delete window.otdslr; window.onerror = null; window.onunhandledrejection = null; if (timer.current) clearTimeout(timer.current); };
+  }, []);
+
+  function native(method, ...args) {
+    const fn = window.OTDSLR && window.OTDSLR[method];
+    if (typeof fn !== "function") { log("BRIDGE_ERROR", "Missing native method " + method); notify("Photo service is not ready. Reopen the app."); return false; }
+    try { fn(...args); if (method !== "haptic" && window.OTDSLR.haptic) window.OTDSLR.haptic(); return true; }
+    catch (error) { log("BRIDGE_ERROR", method + ": " + (error && error.stack || error)); notify("Could not contact photo service"); return false; }
+  }
+
+  function choosePhoto() { log("PHOTO", "Choose photo pressed"); native("choosePhoto"); }
+  function applyLook() {
+    if (!hasPhoto || busy || edited) return;
+    setProgress(0.02); setProgressText("Preparing photo");
+    log("PROCESS", "Apply pressed; look=" + look); native("applyPhoto", look);
+  }
+  function savePhoto() { if (hasPhoto && !busy) { log("SAVE", "Save pressed"); native("savePhoto"); } }
+  function openDebug() {
+    setDebugText(window.OTDSLR && window.OTDSLR.getDebugLog ? window.OTDSLR.getDebugLog() : "Native debug bridge unavailable.");
+    setDebugOpen(true);
+  }
+  function resetPhoto() { setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); setLook("Auto"); notify("Original photo restored"); }
+  function selectLook(value) { setLook(value); setEdited(""); setShowOriginal(false); setSaved(false); setProgress(0); native("haptic"); }
+  function touchStart(event) {
+    if (event.touches.length === 2) {
+      const a = event.touches[0], b = event.touches[1];
+      touch.current = { distance: Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY), zoom: zoom };
+    }
+  }
+  function touchMove(event) {
+    if (event.touches.length === 2 && touch.current) {
+      const a = event.touches[0], b = event.touches[1];
+      const distance = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+      setZoom(Math.max(1, Math.min(4, touch.current.zoom * distance / touch.current.distance)));
+    }
+  }
+
+  return <main className="app-shell">
+    <header className="topbar">
+      <div className="wordmark">OTD<span>SLR</span><small>PHOTO LAB</small></div>
+      <div className="top-actions"><span className={"device-status " + (bridgeReady ? "ready" : "")}><i/>{bridgeReady ? "DEVICE READY" : "CONNECTING"}</span>
+        <GlassButton className="icon-button debug-button" onClick={openDebug} aria-label="Open debug log">···</GlassButton>
+      </div>
+    </header>
+    <section className="content" key={tab}>
+      {tab === "Edit" && <section className="edit-view">
+        <div className="intro-row"><div><p className="eyebrow">ONE-TAP PHOTO STUDIO</p><h1>Give every photo<br/><em>a camera's touch.</em></h1></div><div className="version-mark">01 <span>/ 03</span></div></div>
+        <div className={"preview-frame " + (hasPhoto ? "has-photo" : "empty-preview")} onTouchStart={touchStart} onTouchMove={touchMove}>
+          {currentImage ? <img className="preview-image" src={currentImage} alt="Photo preview" draggable="false" style={{ transform: "scale(" + zoom + ")" }} onDoubleClick={() => setZoom(value => value === 1 ? 2 : 1)}/> :
+            <button className="empty-picker" onClick={choosePhoto}><span className="picker-orbit"><Icon name="photo"/></span><strong>Choose a photo</strong><small>JPG · PNG · HEIC</small><span className="picker-foot">YOUR ORIGINAL STAYS UNTOUCHED</span></button>}
+          {hasPhoto && <div className="preview-overlay"><span className="photo-state"><i/>{edited && !showOriginal ? "EDITED PREVIEW" : "ORIGINAL PHOTO"}</span><GlassButton className="preview-action" onClick={() => setZoom(1)}>RESET VIEW</GlassButton></div>}
+          {hasPhoto && edited && <GlassButton className="compare-button" onClick={() => setShowOriginal(value => !value)}><Icon name="compare"/>{showOriginal ? "SHOW RESULT" : "BEFORE"}</GlassButton>}
+          {busy && <div className="processing-shade"><div className="processing-orb"><span/></div><b>Developing your photo</b><small>{progressText}</small></div>}
+        </div>
+        <div className="look-section">
+          <div className="section-label"><div><p className="eyebrow">01 — CAMERA PROFILE</p><h2>Choose your look</h2></div><span>{activeLook[0].toUpperCase()}</span></div>
+          <div className="look-strip">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"look-pill " + (look === item[0] ? "selected" : "")} onClick={() => selectLook(item[0])}><span className={"look-dot tone-" + index}/>{item[0] === "Monochrom" ? "Mono" : item[0]}</GlassButton>)}</div>
+          <div className="look-caption"><span>{activeLook[1]}</span><span>SUBTLE · NATURAL · DETAIL PRESERVED</span></div>
+        </div>
+        {busy && <div className="progress-block"><div className="progress-track"><i style={{width: Math.max(2, progress * 100) + "%"}}/></div><div><span>{progressText}</span><b>{Math.round(progress * 100)}%</b></div></div>}
+        <div className="primary-actions"><GlassButton className="secondary-action" onClick={choosePhoto}><Icon name="photo"/>{hasPhoto ? "Change photo" : "Choose photo"}</GlassButton><GlassButton className="main-action" onClick={applyLook} disabled={!hasPhoto || busy || !!edited}><Icon name="sparkle"/>{busy ? "Processing…" : edited ? "Look applied" : "Apply look"}</GlassButton></div>
+        {edited && <button className="reset-link" onClick={resetPhoto}>Start again with original photo</button>}
+      </section>}
+      {tab === "Looks" && <section className="looks-view"><p className="eyebrow">02 — COLOR SCIENCE</p><h1>Find your<br/><em>signature look.</em></h1><p className="view-copy">Carefully balanced profiles for real scenes. No heavy filters or artificial skin smoothing.</p><div className="look-catalog">{LOOKS.map((item, index) => <GlassButton key={item[0]} className={"catalog-card " + (look === item[0] ? "chosen" : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"catalog-swatch tone-" + index}><i/><i/><i/></span><span className="catalog-info"><b>{item[0]}</b><small>{item[1]}</small></span>{look === item[0] && <span className="catalog-check"><Icon name="check"/></span>}</GlassButton>)}</div></section>}
+      {tab === "Export" && <section className="export-view"><p className="eyebrow">03 — FINAL IMAGE</p><h1>Keep the<br/><em>moment.</em></h1><div className="export-card">{currentImage ? <img src={currentImage} alt="Final image"/> : <div className="export-empty"><Icon name="photo"/><span>No photo selected yet</span></div>}</div><div className="export-details"><span>FILE TYPE</span><b>JPEG · HIGH QUALITY</b><span>SAVE LOCATION</span><b>Pictures / OTDSLR</b><span>IMAGE</span><b>{edited ? "EDITED VERSION" : "ORIGINAL VERSION"}</b></div><GlassButton className="main-action export-save" onClick={savePhoto} disabled={!hasPhoto || busy}><Icon name="save"/>{saved ? "Saved to gallery" : "Save to gallery"}</GlassButton><p className="export-note">Your source photo is never overwritten.</p></section>}
+    </section>
+    <nav className="bottom-nav">{["Edit","Looks","Export"].map((name,index) => <button key={name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {setTab(name);native("haptic");}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : "↗"}</span><span>{name}</span>{tab === name && <i/>}</button>)}</nav>
+    {toast && <div className="toast-message">{toast}</div>}
+    {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal" onClick={event => event.stopPropagation()}><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></GlassButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><GlassButton className="secondary-action" onClick={openDebug}>Refresh</GlassButton><GlassButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</GlassButton></div></section></div>}
+  </main>;
+}
+
+export default function Root() { return <ErrorBoundary><App/></ErrorBoundary>; }
