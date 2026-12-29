@@ -26,8 +26,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: "Invalid image edit request" });
   }
 
-  // Enforce a shared 20-generation daily cap before contacting the image provider.
-  // The counter is stored in Redis so it is consistent across Vercel serverless instances.
+  // Enforce a shared 20-generation daily cap atomically across all Vercel instances.
+  // Redis stores the counter; Lua prevents concurrent requests from exceeding the cap.
   const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
   const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!redisUrl || !redisToken) {
@@ -39,28 +39,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }).format(new Date());
   const counterKey = "otdslr:daily-generations:" + dayKey;
   try {
-    const incrementResponse = await fetch((redisUrl.endsWith("/") ? redisUrl.slice(0, -1) : redisUrl) + "/incr/" + encodeURIComponent(counterKey), {
+    const redisBaseUrl = redisUrl.endsWith("/") ? redisUrl.slice(0, -1) : redisUrl;
+    const script = "local current=tonumber(redis.call('GET',KEYS[1]) or '0'); " +
+      "if current >= tonumber(ARGV[1]) then return -1 end; " +
+      "local next=redis.call('INCR',KEYS[1]); " +
+      "if next == 1 then redis.call('EXPIRE',KEYS[1],ARGV[2]) end; " +
+      "return next";
+    const quotaResponse = await fetch(redisBaseUrl, {
       method: "POST",
-      headers: { Authorization: "Bearer " + redisToken },
+      headers: {
+        Authorization: "Bearer " + redisToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(["EVAL", script, "1", counterKey, "20", "172800"]),
     });
-    if (!incrementResponse.ok) throw new Error("Daily quota store unavailable");
-    const incrementPayload = await incrementResponse.json();
-    const used = Number(incrementPayload?.result);
-    if (!Number.isSafeInteger(used) || used < 1) throw new Error("Invalid daily quota response");
-
-    if (used === 1) {
-      const expiryResponse = await fetch((redisUrl.endsWith("/") ? redisUrl.slice(0, -1) : redisUrl) + "/expire/" + encodeURIComponent(counterKey) + "/172800", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + redisToken },
-      });
-      if (!expiryResponse.ok) throw new Error("Unable to set daily quota expiry");
-    }
-
-    if (used > 20) {
-      const now = new Date();
+    if (!quotaResponse.ok) throw new Error("Daily quota store unavailable");
+    const quotaPayload = await quotaResponse.json();
+    const used = Number(quotaPayload?.result);
+    if (used === -1) {
       const parts = new Intl.DateTimeFormat("en-US", {
         timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
-      }).formatToParts(now);
+      }).formatToParts(new Date());
       const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "0";
       const nextMidnightUtc = Date.UTC(Number(part("year")), Number(part("month")) - 1, Number(part("day")) + 1) - 7 * 60 * 60 * 1000;
       return res.status(429).json({
@@ -71,6 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         resetAt: new Date(nextMidnightUtc).toISOString(),
       });
     }
+    if (!Number.isSafeInteger(used) || used < 1 || used > 20) throw new Error("Invalid daily quota response");
   } catch {
     // Fail closed: if the shared counter is unavailable, do not risk unmetered AI usage.
     return res.status(503).json({ error: "Daily usage protection is temporarily unavailable. Please try again later." });
