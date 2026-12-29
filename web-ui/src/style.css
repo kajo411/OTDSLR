@@ -232,3 +232,56 @@
 
 /* Keep the profile sheet inside the fixed app viewport rather than a clipped fixed child. */
 .profile-family-backdrop{position:absolute;inset:0;}
+
+
+/* Camera profile sheet: keep the entire chooser inside the usable WebView area and make the list independently scrollable. */
+.profile-family-backdrop{
+  position:absolute;
+  inset:0;
+  min-height:0;
+  display:flex;
+  align-items:stretch;
+  justify-content:center;
+  padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px);
+  overflow:hidden;
+  touch-action:pan-y;
+}
+.profile-family-menu{
+  width:min(100%,480px);
+  height:auto;
+  max-height:100%;
+  min-height:0;
+  flex:0 1 auto;
+  align-self:center;
+  overflow-x:hidden;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:contain;
+  touch-action:pan-y;
+  padding:16px 14px calc(18px + env(safe-area-inset-bottom));
+  scrollbar-width:thin;
+  scrollbar-color:#7776 transparent;
+}
+.profile-family-menu .hasselblad-type-list{
+  flex:0 0 auto;
+  min-height:0;
+  padding-bottom:4px;
+}
+.profile-family-menu .hasselblad-type{
+  flex:0 0 auto;
+  min-height:72px;
+}
+.profile-family-menu .modal-head{
+  flex:0 0 auto;
+  padding-top:2px;
+  padding-bottom:12px;
+}
+.profile-family-menu .hasselblad-intro{
+  flex:0 0 auto;
+}
+@media(max-height:620px){
+  .profile-family-backdrop{padding-top:calc(env(safe-area-inset-top) + 6px);padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
+  .profile-family-menu{padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .profile-family-menu .hasselblad-type{min-height:64px;padding-block:8px}
+  .profile-family-menu .hasselblad-type-swatch{width:40px;height:40px}
+}
