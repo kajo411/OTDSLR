@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
     private val nativeBridge = NativeBridge()
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
+    private var relightBaseBitmap: Bitmap? = null
     private val pageReady = AtomicBoolean(false)
     private val reactReady = mutableStateOf(false)
     private val startupMessage = mutableStateOf("Starting OTDSLR…")
@@ -88,6 +89,8 @@ class MainActivity : ComponentActivity() {
                 } else {
                     originalBitmap?.recycle()
                     editedBitmap?.recycle()
+                    relightBaseBitmap?.recycle()
+                    relightBaseBitmap = null
                     originalBitmap = decoded
                     editedBitmap = null
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(decoded, 2048, 88) }
@@ -280,6 +283,7 @@ class MainActivity : ComponentActivity() {
         webView = null
         originalBitmap?.recycle()
         editedBitmap?.recycle()
+        relightBaseBitmap?.recycle()
         originalBitmap = null
         editedBitmap = null
         super.onDestroy()
@@ -346,6 +350,8 @@ class MainActivity : ComponentActivity() {
                     logDebug("PROCESS", "Processing complete; output=${result.bitmap.width}x${result.bitmap.height}; look=$selectedLook")
                     editedBitmap?.recycle()
                     editedBitmap = result.bitmap
+                    relightBaseBitmap?.recycle()
+                    relightBaseBitmap = result.bitmap.copy(Bitmap.Config.ARGB_8888, true)
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
                     dispatch("onPhotoApplied", JSONObject()
                         .put("dataUrl", preview)
@@ -368,7 +374,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun relightPhoto(strength: Float) {
             scope.launch {
                 val source = originalBitmap
-                val base = editedBitmap ?: originalBitmap
+                val base = relightBaseBitmap ?: editedBitmap ?: originalBitmap
                 if (source == null || base == null) {
                     dispatch("onError", JSONObject().put("message", "Choose a photo first.").toString())
                     return@launch
@@ -383,7 +389,7 @@ class MainActivity : ComponentActivity() {
                     if (result == null) {
                         dispatch("onError", JSONObject().put("message", "Subject detection was unavailable for this photo.").toString())
                     } else {
-                        if (base !== source && base !== result && !base.isRecycled) base.recycle()
+                        editedBitmap?.takeIf { it !== source && it !== base && it !== result && !it.isRecycled }?.recycle()
                         editedBitmap = result
                         val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result, 2048, 90) }
                         dispatch("onPhotoApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
