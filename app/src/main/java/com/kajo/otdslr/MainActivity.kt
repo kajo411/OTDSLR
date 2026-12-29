@@ -1034,10 +1034,11 @@ private fun OtdslrEditor(
                         settings.allowFileAccess = true
                         settings.allowContentAccess = false
                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        val introWebView = this
                         addJavascriptInterface(object {
                             @android.webkit.JavascriptInterface
                             fun finishIntro() {
-                                post { showLiquidIntro = false }
+                                introWebView.post { showLiquidIntro = false }
                             }
                         }, "AndroidIntro")
                         webViewClient = object : WebViewClient() {
