@@ -307,7 +307,7 @@ function App() {
         if (data && data.dataUrl) { setEditResult(data.dataUrl); setAppliedLook(data.look || ""); setInspectedLook(data.look || "Auto"); setLook(data.look || "Auto"); setExportInfo(null); setResultMode("Edit"); }
 
         setShowOriginal(false); setProgress(1); setProgressText("Complete");
-        setIntelligenceColor("");
+        setIntelligenceColor(""); setIntelligenceColorPreviewMode("");
         setSaved(false); if (!data || data.look !== "Dynamic Relight") notify("Your camera look is ready");
         log("PROCESS", "Edited preview received: " + (data && data.look || "unknown"));
       },
@@ -316,7 +316,7 @@ function App() {
       onRelightApplied: data => { if (data && data.dataUrl) { setRelightResult(data.dataUrl); setExportInfo(null); setResultMode("Relight"); setShowOriginal(false); setRelightAnalyzed(true); setRelightAnalyzing(false); setRelight(Number(data.strength || 0) * 100); setRelightMask(""); setRelightMaskApplied(true); setSaved(false); notify(data.changed === false ? "The lighting is already balanced" : "Relight applied"); } log("RELIGHT", "Independent relight result received"); },
       onProgress: data => { setProgress(Math.max(0, Math.min(1, Number(data && data.progress) || 0))); setProgressText(data && data.detail || "Processing"); },
       onSaved: () => { setSaved(true); notify("Saved to Pictures / OTDSLR"); log("SAVE", "Save callback received"); },
-      onError: data => { setBusy(false); setApplyingLook(false); setRelightAnalyzing(false); notify(data && data.message || "Something went wrong"); log("NATIVE_ERROR", data && data.message || "Unknown error"); },
+      onError: data => { setBusy(false); setApplyingLook(false); setIntelligenceColorPreviewMode(""); setRelightAnalyzing(false); notify(data && data.message || "Something went wrong"); log("NATIVE_ERROR", data && data.message || "Unknown error"); },
       onPhotoCancelled: () => log("PHOTO", "Picker cancelled")
     };
     window.onerror = (message, source, line, column, error) => log("JS_ERROR", String(message) + " at " + source + ":" + line + ":" + column + " " + (error && error.stack || ""));
