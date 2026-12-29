@@ -62,7 +62,7 @@ function log(level, message) {
 }
 
 function AppButton(props) {
-  return <button type="button" role={props.role} aria-selected={props["aria-selected"]} className={"app-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} disabled={props.disabled} aria-label={props["aria-label"]}>
+  return <button type="button" role={props.role} aria-selected={props["aria-selected"]} aria-pressed={props["aria-pressed"]} className={"app-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} disabled={props.disabled} aria-label={props["aria-label"]}>
     {props.children}
   </button>;
 }
