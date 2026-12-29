@@ -431,7 +431,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        @JavascriptInterface fun autoRelight() {
+        @JavascriptInterface fun autoRelight(mode: String = "realistic") {
             val source = originalBitmap
             if (source == null || source.isRecycled) {
                 dispatch("onError", JSONObject().put("message", "Choose a photo before using Auto Relight.").toString())
@@ -444,10 +444,16 @@ class MainActivity : ComponentActivity() {
                     val result = withContext(Dispatchers.Default) {
                         SubjectRelight.prepare(source, forceReanalyze = true)
                         val settings = SubjectRelight.autoSettings(source)
-                        val bitmap = SubjectRelight.apply(source, source, settings.strength, null,
+                        val modeScale = when (mode.lowercase()) {
+                            "soft" -> 0.72f
+                            "strong" -> 1.28f
+                            else -> 1.0f
+                        }
+                        val tunedStrength = (settings.strength * modeScale).coerceIn(0.18f, 0.96f)
+                        val bitmap = SubjectRelight.apply(source, source, tunedStrength, null,
                             settings.lightX, settings.lightY, settings.softness, settings.falloff,
                             settings.ambientBalance) ?: throw IllegalStateException("AI Relight could not render this photo.")
-                        Pair(bitmap, settings.strength)
+                        Pair(bitmap, tunedStrength)
                     }
                     if (source !== originalBitmap || source.isRecycled) {
                         result.first.recycle()
