@@ -49,23 +49,23 @@ object ImageEnhancer {
 
         // One profile per image: avoid stacking unrelated camera looks.
         val contrast = when {
-            portrait -> 1.008f
-            night -> 1.012f
-            landscape -> 1.018f
-            monochrom -> 1.025f
-            else -> 1.012f
+            portrait -> 1.018f
+            night -> 1.028f
+            landscape -> 1.038f
+            monochrom -> 1.035f
+            else -> 1.030f
         }
         // Adaptive preset strength: restrained when the source is already vivid,
         // with a little color recovery for genuinely muted scenes.
         val saturationBase = when {
             monochrom -> 0f
-            portrait -> 0.985f
-            landscape -> 1.012f
-            night -> 0.985f
-            else -> 0.995f
+            portrait -> 1.015f
+            landscape -> 1.045f
+            night -> 1.015f
+            else -> 1.025f
         }
         val saturation = if (monochrom) 0f else
-            (saturationBase + (0.22f - sceneChroma) * 0.12f).coerceIn(0.88f, 1.075f)
+            (saturationBase + (0.24f - sceneChroma) * 0.16f).coerceIn(0.94f, 1.10f)
         val shadowLift = when {
             portrait -> 0.008f
             night -> 0.012f
@@ -206,8 +206,55 @@ object ImageEnhancer {
                 onProgress(0.52f + fraction * 0.43f, profileStage)
             }
         }
-        onProgress(0.98f, "Finalizing image")
+        onProgress(0.96f, "Restoring fine detail and edge clarity")
+        applyDetailPass(output, portrait)
+        onProgress(0.99f, "Finalizing image")
         return output
+    }
+
+    /**
+     * Luminance-only, edge-masked output sharpening after color/tone work.
+     * Flat areas are protected to avoid amplifying noise; portrait strength is lower.
+     */
+    private fun applyDetailPass(bitmap: Bitmap, portrait: Boolean) {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width < 3 || height < 3) return
+        val strength = if (portrait) 0.30f else 0.46f
+        val threshold = if (portrait) 7f else 5f
+        val outRow = IntArray(width)
+        val previous = IntArray(width)
+        val current = IntArray(width)
+        val next = IntArray(width)
+        bitmap.getPixels(previous, 0, width, 0, 0, width, 1)
+        bitmap.getPixels(current, 0, width, 0, 1, width, 1)
+        fun luma(p: Int): Float = (54 * Color.red(p) + 183 * Color.green(p) + 19 * Color.blue(p)) / 256f
+        for (y in 1 until height - 1) {
+            bitmap.getPixels(next, 0, width, 0, y + 1, width, 1)
+            for (x in 1 until width - 1) {
+                val center = current[x]
+                val lum = luma(center)
+                val blur = (luma(previous[x - 1]) + 2f * luma(previous[x]) + luma(previous[x + 1]) +
+                    2f * luma(current[x - 1]) + 4f * lum + 2f * luma(current[x + 1]) +
+                    luma(next[x - 1]) + 2f * luma(next[x]) + luma(next[x + 1])) / 16f
+                val highPass = lum - blur
+                val edge = max(abs(lum - luma(current[x - 1])), abs(lum - luma(current[x + 1]))) +
+                    max(abs(lum - luma(previous[x])), abs(lum - luma(next[x])))
+                val mask = ((edge - threshold) / 28f).coerceIn(0f, 1f)
+                val signedDetail = if (highPass >= 0f) (abs(highPass) - 1.5f).coerceAtLeast(0f)
+                    else -(abs(highPass) - 1.5f).coerceAtLeast(0f)
+                val delta = (signedDetail * strength * mask).coerceIn(-9f, 9f)
+                outRow[x] = if (abs(delta) > 0.15f) Color.argb(Color.alpha(center),
+                    (Color.red(center) + delta).roundToInt().coerceIn(0, 255),
+                    (Color.green(center) + delta).roundToInt().coerceIn(0, 255),
+                    (Color.blue(center) + delta).roundToInt().coerceIn(0, 255)) else center
+            }
+            outRow[0] = current[0]
+            outRow[width - 1] = current[width - 1]
+            bitmap.setPixels(outRow, 0, width, 0, y, width, 1)
+            for (x in 0 until width) previous[x] = current[x]
+            for (x in 0 until width) current[x] = next[x]
+        }
     }
 
     private fun buildLocalLumaMap(bitmap: Bitmap): LocalLumaMap {
