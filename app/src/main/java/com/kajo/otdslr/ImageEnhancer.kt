@@ -145,20 +145,20 @@ object ImageEnhancer {
                 // The tint is luminance-dependent and deliberately subtle:
                 // portrait highlights stay gently warm; night shadows stay neutral-cool.
                 val gradeLuma = (54 * r + 183 * g + 19 * b) / (256f * 255f)
-                val shadowWeight = ((0.62f - gradeLuma) / 0.62f).coerceIn(0f, 1f)
-                val highlightWeight = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
+                val gradeShadowWeight = ((0.62f - gradeLuma) / 0.62f).coerceIn(0f, 1f)
+                val gradeHighlightWeight = ((gradeLuma - 0.48f) / 0.52f).coerceIn(0f, 1f)
                 val warmHighlight = when {
                     portrait -> 0.38f
                     night -> 0.12f
                     landscape -> 0.18f
                     else -> 0.20f
-                } * highlightWeight
+                } * gradeHighlightWeight
                 val coolShadow = if (night) 0.22f else if (landscape) 0.08f else 0.025f
-                r = (r + warmth * 255f + warmHighlight - coolShadow * shadowWeight * 0.25f)
+                r = (r + warmth * 255f + warmHighlight - coolShadow * gradeShadowWeight * 0.25f)
                     .roundToInt().coerceIn(0, 255)
                 g = (g + warmHighlight * 0.10f).roundToInt().coerceIn(0, 255)
                 b = (b - warmth * 150f - warmHighlight * 0.55f +
-                    coolShadow * shadowWeight).roundToInt().coerceIn(0, 255)
+                    coolShadow * gradeShadowWeight).roundToInt().coerceIn(0, 255)
 
                 // Lightroom-inspired highlight recovery: a smooth shoulder starts
                 // before white clipping and compresses the brightest tones gradually.
