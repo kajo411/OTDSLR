@@ -163,7 +163,7 @@ function App() {
       onPhotoApplied: data => {
         if (data && data.dataUrl) setEdited(data.dataUrl);
         setShowOriginal(false); setProgress(1); setProgressText("Complete");
-        setSaved(false); notify("Your camera look is ready");
+        setSaved(false); if (!data || data.look !== "Dynamic Relight") notify("Your camera look is ready");
         log("PROCESS", "Edited preview received: " + (data && data.look || "unknown"));
       },
       onProgress: data => { setProgress(Math.max(0, Math.min(1, Number(data && data.progress) || 0))); setProgressText(data && data.detail || "Processing"); },
