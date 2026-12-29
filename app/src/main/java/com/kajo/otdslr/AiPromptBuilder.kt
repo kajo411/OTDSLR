@@ -44,11 +44,20 @@ object AiPromptBuilder {
             Improve low-light image quality with natural noise reduction while
             preserving authentic skin texture and fine details. Keep the main
             subject's face in precise focus with realistic photographic detail.
-            Create soft, gradual, depth-aware background bokeh across the existing
-            tent, people, grass, and lights. Keep subject edges clean and natural;
-            do not blur the subject or create cutout halos. Use subtly warm cinematic
-            nighttime white balance, clean contrast, controlled highlights, detailed
-            shadows, and a very subtle vignette.
+            AUTOMATIC DEPTH AND BOKEH ANALYSIS: inspect the actual photo before
+            applying any background blur. Identify the primary subject (person,
+            animal, vehicle, product, or other clearly intended focal subject) and
+            estimate natural foreground/background depth from visible scene cues.
+            If the subject is clearly separated from the background and blur would
+            improve the photograph, apply subtle, gradual, realistic lens bokeh only
+            to the background while preserving the entire subject and fine edge
+            details. If the image is a landscape, architecture, group scene, flat
+            document, already-blurred photo, or has uncertain subject boundaries,
+            keep the scene naturally sharp and do not force portrait blur. Never
+            invent depth, obscure important objects, blur faces or hair, or create
+            cutout halos. Adapt blur amount to the scene rather than using a fixed
+            strength. Use subtly warm cinematic nighttime white balance, clean
+            contrast, controlled highlights, detailed shadows, and a very subtle vignette.
 
             $cameraStyle
 
