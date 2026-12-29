@@ -297,6 +297,7 @@ private fun OtdslrEditor(
     var enhanced by remember { mutableStateOf<Bitmap?>(null) }
     var colorEnhanced by remember { mutableStateOf<Bitmap?>(null) }
     var analysis by remember { mutableStateOf<SceneDecision?>(null) }
+    var autoAnalysis by remember { mutableStateOf<SceneDecision?>(null) }
     var sliderPosition by remember { mutableFloatStateOf(0.5f) }
     var showPreview by remember { mutableStateOf(false) }
     var previewMode by remember { mutableStateOf("After") }
@@ -317,12 +318,6 @@ private fun OtdslrEditor(
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
-    val zoomState = rememberTransformableState { zoomChange, panChange, _ ->
-        zoom = (zoom * zoomChange).coerceIn(1f, 5f)
-        panX += panChange.x
-        panY += panChange.y
-    }
-
     suspend fun processPhoto(
         bitmap: Bitmap,
         forceMonochrome: Boolean = false,
@@ -333,7 +328,7 @@ private fun OtdslrEditor(
         progress = 0.04f
         status = "Analyzing Photo"
         processingDetail = "Detecting Portrait, Lighting And Scene"
-        val analyzed = PhotoSceneAnalyzer.analyze(bitmap)
+        val analyzed = autoAnalysis ?: PhotoSceneAnalyzer.analyze(bitmap).also { autoAnalysis = it }
         val decision = when {
             forceMonochrome -> analyzed.copy(look = "LEICA_MONOCHROM", reason = "Monochrome rendering requested manually.")
             forcePortrait -> analyzed.copy(look = "LEICA_PORTRAIT", reason = "Portrait rendering selected manually.")
@@ -433,6 +428,7 @@ private fun OtdslrEditor(
                 portraitPreviewJob?.cancel()
                 colorEnhanced = null
                 analysis = null
+                autoAnalysis = null
                 hasMainApplied = false
                 hasBwApplied = false
                 sliderPosition = 0.5f
