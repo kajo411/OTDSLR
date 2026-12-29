@@ -1,9 +1,10 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import sharp from "sharp";
 
-export const config = { api: { bodyParser: { sizeLimit: "4mb" } }, maxDuration: 180 };
+export const config = { api: { bodyParser: { sizeLimit: "4mb" } }, maxDuration: 60 };
 
 const MODEL = "gemini-3.1-flash-image";
-const MAX_IMAGE_BASE64_LENGTH = 4_400_000;
+const MAX_IMAGE_BASE64_LENGTH = 3_750_000;
 const ALLOWED_RATIOS = new Set(["1:1","4:3","3:2","16:9","21:9","3:4","2:3","9:16","4:5","5:4"]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -43,7 +44,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const imagePart = parts.find((part: any) => typeof part?.inlineData?.data === "string" &&
       typeof part?.inlineData?.mimeType === "string" && part.inlineData.mimeType.startsWith("image/"));
     if (!imagePart) return res.status(502).json({ error: "The image model did not return an edited image. Please try again." });
-    return res.status(200).json({ imageBase64: imagePart.inlineData.data, mimeType: imagePart.inlineData.mimeType, model: MODEL });
+        const jpeg = await sharp(Buffer.from(imagePart.inlineData.data, "base64"))
+      .rotate()
+      .jpeg({ quality: 92, mozjpeg: true })
+      .toBuffer();
+    return res.status(200).json({ imageBase64: jpeg.toString("base64"), mimeType: "image/jpeg", model: MODEL });
   } catch {
     return res.status(502).json({ error: "Unable to reach the image model" });
   }
