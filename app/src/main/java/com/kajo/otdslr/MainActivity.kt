@@ -277,6 +277,7 @@ private fun OtdslrEditor(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit
                     )
+                } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("OT", color = Gold, style = MaterialTheme.typography.displayLarge,
                             fontWeight = FontWeight.Light)
