@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
     private var originalBitmap: Bitmap? = null
     private var editedBitmap: Bitmap? = null
     private var curveBaseBitmap: Bitmap? = null
-    private var curvePreviewRequestId = 0
+    private var intelligenceColorRequestId = 0
     private var editedLookName: String = "Original"
     private var relightBitmap: Bitmap? = null
     private var relightBaseBitmap: Bitmap? = null
@@ -434,55 +434,32 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        @JavascriptInterface fun previewColorCurve(curveJson: String) {
-            val requestId = synchronized(this@MainActivity) { ++curvePreviewRequestId }
-            scope.launch {
-                val base = curveBaseBitmap
-                if (base == null || base.isRecycled) return@launch
-                var scaled: Bitmap? = null
-                var rendered: Bitmap? = null
-                try {
-                    rendered = withContext(Dispatchers.Default) {
-                        val scale = minOf(1f, 800f / maxOf(base.width, base.height))
-                        scaled = if (scale < 1f) Bitmap.createScaledBitmap(
-                            base, (base.width * scale).toInt().coerceAtLeast(1),
-                            (base.height * scale).toInt().coerceAtLeast(1), true
-                        ) else base.copy(Bitmap.Config.ARGB_8888, false)
-                        ColorCurve.apply(scaled!!, curveJson)
-                    }
-                    if (synchronized(this@MainActivity) { requestId == curvePreviewRequestId }) {
-                        val url = withContext(Dispatchers.IO) { bitmapDataUrl(rendered!!, 800, 78) }
-                        dispatch("onCurvePreview", JSONObject().put("dataUrl", url).toString())
-                    }
-                } catch (error: Exception) {
-                    logDebug("CURVE_PREVIEW_ERROR", error.message ?: "Unknown error")
-                } finally {
-                    rendered?.takeIf { it !== scaled && !it.isRecycled }?.recycle()
-                    scaled?.takeIf { it !== base && !it.isRecycled }?.recycle()
-                }
+        @JavascriptInterface fun applyIntelligenceColor(mode: String) {
+            val normalized = mode.trim().lowercase()
+            if (normalized !in setOf("natural", "vivid", "vibrant", "monochrome")) {
+                dispatch("onError", JSONObject().put("message", "Unknown Intelligence Color mode.").toString())
+                return
             }
-        }
-
-        @JavascriptInterface fun applyColorCurve(curveJson: String) {
-            val requestId = synchronized(this@MainActivity) { ++curvePreviewRequestId }
+            val requestId = synchronized(this@MainActivity) { ++intelligenceColorRequestId }
             scope.launch {
                 val base = curveBaseBitmap
                 if (base == null || base.isRecycled) return@launch
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
-                    val result = withContext(Dispatchers.Default) { ColorCurve.apply(base, curveJson) }
-                    if (requestId != synchronized(this@MainActivity) { curvePreviewRequestId }) {
+                    val result = withContext(Dispatchers.Default) { IntelligenceColor.apply(base, normalized) }
+                    if (requestId != synchronized(this@MainActivity) { intelligenceColorRequestId }) {
                         result.recycle()
                         return@launch
                     }
                     editedBitmap?.takeIf { it !== base && !it.isRecycled }?.recycle()
                     editedBitmap = result
                     val url = withContext(Dispatchers.IO) { bitmapDataUrl(result, 2048, 90) }
-                    dispatch("onCurveApplied", JSONObject().put("dataUrl", url).toString())
-                    logDebug("COLOR_CURVE", "Applied editable RGB tone curves to full-resolution photo")
+                    dispatch("onIntelligenceColorApplied", JSONObject().put("dataUrl", url)
+                        .put("mode", normalized.replaceFirstChar { it.uppercase() }).toString())
+                    logDebug("INTELLIGENCE_COLOR", "Applied $normalized from the unchanged preset result")
                 } catch (error: Exception) {
-                    logDebug("COLOR_CURVE_ERROR", error.message ?: "Unknown error")
-                    dispatch("onError", JSONObject().put("message", error.message ?: "Could not apply color curves.").toString())
+                    logDebug("INTELLIGENCE_COLOR_ERROR", error.message ?: "Unknown error")
+                    dispatch("onError", JSONObject().put("message", error.message ?: "Could not apply Intelligence Color.").toString())
                 } finally {
                     dispatch("onBusy", JSONObject().put("busy", false).toString())
                 }
