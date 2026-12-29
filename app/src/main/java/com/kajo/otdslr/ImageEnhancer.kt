@@ -123,9 +123,23 @@ object ImageEnhancer {
                 var b = blueLut[Color.blue(pixel)]
 
                 val luma = (54 * r + 183 * g + 19 * b + 128) shr 8
-                r = (luma + (r - luma) * saturation).roundToInt().coerceIn(0, 255)
-                g = (luma + (g - luma) * saturation).roundToInt().coerceIn(0, 255)
-                b = (luma + (b - luma) * saturation).roundToInt().coerceIn(0, 255)
+                val sourceRForColor = Color.red(pixel)
+                val sourceGForColor = Color.green(pixel)
+                val sourceBForColor = Color.blue(pixel)
+                val skinColor = portrait && isLikelySkin(sourceRForColor, sourceGForColor, sourceBForColor)
+                // HNCS-inspired adaptive chroma: retain subtle hue differences
+                // through shadows and highlights instead of applying one strong
+                // saturation push to every pixel. This is an independent,
+                // non-proprietary approximation, not Hasselblad's HNCS/LUT.
+                val normalizedLuma = luma / 255f
+                val shadowWeight = ((0.48f - normalizedLuma) / 0.48f).coerceIn(0f, 1f)
+                val highlightWeight = ((normalizedLuma - 0.58f) / 0.42f).coerceIn(0f, 1f)
+                val tonalChroma = 1f - shadowWeight * 0.035f - highlightWeight * 0.055f
+                val skinProtection = if (skinColor) 0.94f else 1f
+                val adaptiveSaturation = (saturation * tonalChroma * skinProtection).coerceIn(0.88f, 1.10f)
+                r = (luma + (r - luma) * adaptiveSaturation).roundToInt().coerceIn(0, 255)
+                g = (luma + (g - luma) * adaptiveSaturation).roundToInt().coerceIn(0, 255)
+                b = (luma + (b - luma) * adaptiveSaturation).roundToInt().coerceIn(0, 255)
 
                 // Restrained split-toning inspired by film/LR workflows.
                 // The tint is luminance-dependent and deliberately subtle:
