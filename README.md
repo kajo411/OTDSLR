@@ -13,6 +13,7 @@ One-tap, on-device photo enhancement for Android.
 - Local GPU-backed Canvas/ColorMatrix tone rendering on a background dispatcher.
 - Five selectable restrained color looks.
 - Original/result preview toggle.
+- Save enhanced JPEGs to the device gallery under `Pictures/OTDSLR`.
 - GitHub Actions debug APK build on pushes and pull requests.
 
 ## Important limitations
