@@ -563,8 +563,7 @@ private fun OtdslrEditor(
                 Modifier.fillMaxWidth().aspectRatio(0.96f)
                     .clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.035f))
                     .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.06f), GlassTint.copy(alpha = 0.20f))), RoundedCornerShape(24.dp))
-                    .liquidTouch()
-                    .clickable(enabled = original != null)
+                    .clickable(enabled = original != null) {
                         zoom = 1f
                         panX = 0f
                         panY = 0f
