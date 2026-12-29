@@ -389,18 +389,19 @@ object SubjectRelight {
                     val b = Color.blue(pixel).toFloat()
                     val luma = ((0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f).coerceIn(0f, 1f)
 
-                    val person = if (mask != null) {
+                    val personConfidence = if (mask != null) {
                         val x0 = x0Lookup[x]
                         val x1 = x1Lookup[x]
                         val wx = xWeightLookup[x]
                         val top = mask.values[maskRow0 + x0] * (1f - wx) + mask.values[maskRow0 + x1] * wx
                         val bottom = mask.values[maskRow1 + x0] * (1f - wx) + mask.values[maskRow1 + x1] * wx
-                        smoothStep(0.08f, 0.92f, top * (1f - wy) + bottom * wy)
+                        (top * (1f - wy) + bottom * wy).coerceIn(0f, 1f)
                     } else {
                         val dx0 = (normalizedX[x] - 0.5f) / 0.34f
                         val dy0 = (ny - 0.43f) / 0.48f
                         1f - smoothStep(0.55f, 1.55f, dx0 * dx0 + dy0 * dy0)
                     }
+                    val person = smoothStep(0.08f, 0.92f, personConfidence)
 
                     val gx0 = sceneX0[x]
                     val gx1 = sceneX1[x]
@@ -429,8 +430,27 @@ object SubjectRelight {
                     val exposureNeed = (0.72f + scene.shadowRatio * 0.55f - scene.highlightRatio * 0.42f)
                         .coerceIn(0.48f, 1.12f)
                     // Shadow-first fill with a soft highlight shoulder to avoid a pasted-on flash look.
+                    // Lightweight light-transport approximation: indirect bounce fills
+                    // subject shadows, while a narrow feathered edge wrap blends the
+                    // flash into hair/clothing boundaries without bright cut-out halos.
+                    val edgeBand = if (mask != null) {
+                        smoothStep(0.10f, 0.38f, personConfidence) *
+                            (1f - smoothStep(0.58f, 0.94f, personConfidence))
+                    } else 0f
+                    val bounceLight = person * shadowWeight *
+                        (0.055f + (scene.backgroundLuma - scene.subjectLuma).coerceIn(0f, 0.55f) * 0.10f) *
+                        (1f - ambientValue * 0.45f)
+                    val lightWrap = edgeBand * radial * (0.018f + amount * 0.045f) *
+                        (1f - smoothStep(0.72f, 0.97f, luma))
+                    // Preserve local depth in naturally dark pockets rather than flattening
+                    // every shadow with uniform fill.
+                    val localDepth = (1f - (localAmbient - scene.averageLuma).coerceAtLeast(0f) * 0.22f)
+                        .coerceIn(0.88f, 1.04f)
                     val recovery = amount * sceneFill * exposureNeed * flashField * backgroundProtection *
-                        ambientProtection * highlightProtection * (0.58f * shadowWeight + 0.19f * midtoneWeight)
+                        ambientProtection * highlightProtection * localDepth *
+                        (0.58f * shadowWeight + 0.19f * midtoneWeight) + bounceLight + lightWrap
+                    // A restrained highlight shoulder gives lit midtones a soft flash
+                    // response without painting artificial glossy spots onto skin.
                     val highlightShoulder = 1f - smoothStep(0.66f, 0.98f, luma) * 0.72f
                     val restrainedRecovery = recovery * highlightShoulder
                     val targetLuma = (luma + (1f - luma) * restrainedRecovery).coerceIn(0f, 0.975f)
