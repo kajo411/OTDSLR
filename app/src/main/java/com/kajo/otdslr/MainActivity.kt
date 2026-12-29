@@ -365,16 +365,7 @@ private fun OtdslrEditor(
                     }
                 }
 
-                // Keep the photo visible while the real correction pipeline runs.
-                // A soft moving light sweep and crossfading stage label make progress
-                // legible without pretending that a specific face/object was detected.
-                if (isProcessing && source != null) {
-                    ProcessingPreviewOverlay(
-                        stage = status,
-                        detail = processingDetail,
-                        progress = progress
-                    )
-                }
+
             }
 
             if (isProcessing) {
@@ -564,79 +555,3 @@ private fun OtdslrEditor(
 }
 
 @Composable
-private fun ProcessingPreviewOverlay(
-    stage: String,
-    detail: String,
-    progress: Float
-) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val transition = rememberInfiniteTransition(label = "preview-processing-sweep")
-        val sweepPosition by transition.animateFloat(
-            initialValue = -0.45f,
-            targetValue = 1.45f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1900, easing = LinearEasing)
-            ),
-            label = "preview-sweep-position"
-        )
-
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.10f)))
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .width(88.dp)
-                .offset(x = maxWidth * sweepPosition - 44.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Gold.copy(alpha = 0.025f),
-                            Gold.copy(alpha = 0.16f),
-                            Color.White.copy(alpha = 0.20f),
-                            Gold.copy(alpha = 0.07f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
-        Surface(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-            color = Color.Black.copy(alpha = 0.72f),
-            shape = RoundedCornerShape(12.dp),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp, Gold.copy(alpha = 0.35f)
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.Start
-            ) {
-                Crossfade(targetState = stage, label = "processing-stage-transition") { currentStage ->
-                    Text(
-                        currentStage,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    detail,
-                    color = Color.White.copy(alpha = 0.76f),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1
-                )
-                Spacer(Modifier.height(7.dp))
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
-                    color = Gold,
-                    trackColor = Color.White.copy(alpha = 0.22f)
-                )
-            }
-        }
-    }
-}
-
