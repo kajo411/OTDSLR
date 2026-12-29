@@ -424,12 +424,6 @@ function App() {
          <div className="hasselblad-type-list">{(PROFILE_FAMILIES[profileFamilyOpen] || []).map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => chooseProfileType(item[0])}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span className="hasselblad-type-copy"><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
        </section>
      </div>}
-      <section className="hasselblad-menu" onClick={event => event.stopPropagation()}>
-        <div className="modal-head"><div><p className="eyebrow">CAMERA COLOR FAMILY</p><h2>{profileFamilyOpen}</h2></div><GlassButton className="icon-button" onClick={() => setProfileFamilyOpen("")} aria-label={"Close " + profileFamilyOpen + " profiles"}><Icon name="close"/></GlassButton></div>
-        <p className="hasselblad-intro">Choose a rendering style. Each type is a separate profile; applying another look always starts from your original photo.</p>
-        <div className="hasselblad-type-list">{(PROFILE_FAMILIES[profileFamilyOpen] || []).map((item,index) => <GlassButton key={item[0]} className={"hasselblad-type " + (look === item[0] ? "selected" : "")} onClick={() => {selectLook(item[0]);setTab("Edit");}}><span className={"hasselblad-type-swatch tone-" + (index+10)}><i/><i/><i/></span><span><b>{item[1]}</b><small>{item[2]}</small></span><span className="hasselblad-type-action">{look === item[0] ? "SELECTED" : "SELECT"}</span></GlassButton>)}</div>
-      </section>
-    </div>}
     {toast && <div className="toast-message">{toast}</div>}
     {debugOpen && <div className="modal-backdrop" onClick={() => setDebugOpen(false)}><section className="debug-modal" onClick={event => event.stopPropagation()}><div className="modal-head"><div><p className="eyebrow">SYSTEM DIAGNOSTICS</p><h2>Debug log</h2></div><GlassButton className="icon-button" onClick={() => setDebugOpen(false)}><Icon name="close"/></GlassButton></div><p className="modal-copy">App events and errors. Photo data is excluded from logs.</p><pre className="debug-content">{debugText || "No diagnostic entries yet."}</pre><div className="modal-actions"><GlassButton className="secondary-action" onClick={openDebug}>Refresh</GlassButton><GlassButton className="main-action" onClick={() => {native("copyDebugLog");notify("Debug log copied");}}>Copy log</GlassButton></div></section></div>}
   </main>;
