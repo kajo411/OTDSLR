@@ -450,7 +450,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val result = withContext(Dispatchers.Default) {
                         // Always render from the original, never from a preset or prior preview.
-                        SubjectRelight.apply(source, source, strength, if (previewOnly) 800 else null)
+                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null)
                     }
                     if (result != null) {
                         // Drop obsolete renders before JPEG encoding when the slider has moved on.
@@ -461,7 +461,7 @@ class MainActivity : ComponentActivity() {
                             continue
                         }
                         val preview = withContext(Dispatchers.IO) {
-                            bitmapDataUrl(result, if (previewOnly) 900 else 2048, if (previewOnly) 78 else 90)
+                            bitmapDataUrl(result, if (previewOnly) 640 else 2048, if (previewOnly) 72 else 90)
                         }
                         if (previewOnly) {
                             val delivered = synchronized(relightRequestLock) {
