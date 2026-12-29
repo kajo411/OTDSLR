@@ -704,7 +704,7 @@ private fun OtdslrEditor(
                                 scope.launch {
                                     isProcessing = true
                                     progress = 0.05f
-                                    status = "Applying $preset Preset"
+                                    status = "Applying $preset Filter"
                                     processingDetail = "Refining Tone, Contrast And Color"
                                     try {
                                         val rendered = withContext(Dispatchers.Default) {
@@ -717,7 +717,7 @@ private fun OtdslrEditor(
                                         selectedHasselbladFilter = preset
                                         progress = 1f
                                         status = "Done"
-                                        processingDetail = "$preset preset applied · Ready to compare"
+                                        processingDetail = "$preset filter applied · Ready to compare"
                                     } catch (error: Exception) {
                                         status = error.message ?: "Preset Could Not Be Applied"
                                     } finally {
@@ -840,6 +840,8 @@ private fun OtdslrEditor(
 
             if (enhanced != null) {
                 Spacer(Modifier.height(10.dp))
+                GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 TextButton(
                     onClick = {
                         if (isProcessing) return@TextButton
@@ -863,7 +865,7 @@ private fun OtdslrEditor(
                         }
                     },
                     enabled = !isProcessing,
-                    modifier = Modifier.height(40.dp).then(Modifier.clip(CircleShape)
+                    modifier = Modifier.height(40.dp).liquidTouch().then(Modifier.clip(CircleShape)
                         .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.055f))))
                         .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f))), CircleShape)),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -873,7 +875,7 @@ private fun OtdslrEditor(
                     )
                 ) {
                     Text(
-                        if (hasBwApplied) "Undo Monochrome" else "Make It To Monochrome",
+                        if (hasBwApplied) "Color" else "Monochrome",
                         fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -905,14 +907,19 @@ private fun OtdslrEditor(
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 2.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D806A).copy(alpha = 0.38f), contentColor = Color.White)
                 ) { Text("Save Photo", fontWeight = FontWeight.Bold) }
-                TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing, modifier = Modifier.clip(CircleShape)
+                TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing, modifier = Modifier.fillMaxWidth().liquidTouch().clip(CircleShape)
                         .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.055f))))
                         .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f))), CircleShape)) {
                     Text("Change Photo", color = Muted)
                 }
+                }
+                }
             } else if (original != null) {
-                TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing) {
-                    Text("Change Photo", color = Muted)
+                GlassPanel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                    TextButton(onClick = { picker.launch("image/*") }, enabled = !isProcessing,
+                        modifier = Modifier.fillMaxWidth().liquidTouch()) {
+                        Text("Change Photo", color = Muted)
+                    }
                 }
             }
 
