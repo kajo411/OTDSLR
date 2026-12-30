@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private var presetBaseBitmap: Bitmap? = null
     private var intelligenceColorRequestId = 0
     private var editedLookName: String = "Original"
+    private var editedIntelligenceColorMode: String? = null
     private var relightBitmap: Bitmap? = null
     private var relightBaseBitmap: Bitmap? = null
     private var relightJob: Job? = null
@@ -119,6 +120,7 @@ class MainActivity : ComponentActivity() {
                     lastRelightRequest = null
                     editedBitmap = null
                     editedLookName = "Original"
+                    editedIntelligenceColorMode = null
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(decoded, 2048, 88) }
                     dispatch("onPhotoSelected", JSONObject()
                         .put("dataUrl", preview)
@@ -424,6 +426,7 @@ class MainActivity : ComponentActivity() {
                     editedBitmap = result.bitmap
                     presetBaseBitmap = result.bitmap
                     editedLookName = selectedLook
+                    editedIntelligenceColorMode = null
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.bitmap, 2048, 90) }
                     dispatch("onPhotoApplied", JSONObject()
                         .put("dataUrl", preview)
@@ -461,6 +464,7 @@ class MainActivity : ComponentActivity() {
                     }
                     editedBitmap?.takeIf { it !== base && !it.isRecycled }?.recycle()
                     editedBitmap = result
+                    editedIntelligenceColorMode = normalized
                     val url = withContext(Dispatchers.IO) { bitmapDataUrl(result, 2048, 90) }
                     dispatch("onIntelligenceColorApplied", JSONObject().put("dataUrl", url)
                         .put("mode", normalized.replaceFirstChar { it.uppercase() }).toString())
@@ -550,6 +554,7 @@ class MainActivity : ComponentActivity() {
                             source.copy(Bitmap.Config.ARGB_8888, false)
                                 ?: throw IllegalStateException("Could not preserve the original photo.")
                         }
+                        lastRelightRequest = RelightRequest(tunedStrength, false, settings.lightX, settings.lightY, tunedSoftness, tunedFalloff, tunedAmbient)
                         Triple(bitmap, if (settings.shouldApply) tunedStrength else 0f, settings.shouldApply)
                     }
                     if (source !== originalBitmap || source.isRecycled) {
@@ -652,46 +657,61 @@ class MainActivity : ComponentActivity() {
                 var exportBitmap: Bitmap? = null
                 try {
                     exportBitmap = if (uri != null) {
-                        dispatch("onProgress", JSONObject().put("progress", 0.08).put("detail", "Loading original resolution").toString())
+                        dispatch("onProgress", JSONObject().put("progress", 0.08).put("detail", "Loading original photo").toString())
                         val fullSource = withContext(Dispatchers.IO) { decodePhoto(uri, fullResolution = true) }
                             ?: throw IllegalStateException("The original photo could not be decoded.")
+                        var keepFullSource = false
                         try {
-                            when {
+                            val rendered = when {
                                 target == "relight" -> {
                                     val request = lastRelightRequest
                                         ?: throw IllegalStateException("Apply Relight again before exporting its full-resolution result.")
+                                    dispatch("onProgress", JSONObject().put("progress", 0.28).put("detail", "Rebuilding subject lighting").toString())
                                     withContext(Dispatchers.Default) {
-                                        SubjectRelight.apply(fullSource, fullSource, request.strength, null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient)
+                                        SubjectRelight.apply(fullSource, fullSource, request.strength, null,
+                                            request.lightX, request.lightY, request.softness, request.falloff, request.ambient)
                                     } ?: throw IllegalStateException("Full-resolution Relight could not be rendered.")
                                 }
                                 editedBitmap != null -> {
-                                    dispatch("onProgress", JSONObject().put("progress", 0.35).put("detail", "Rendering at original resolution").toString())
+                                    dispatch("onProgress", JSONObject().put("progress", 0.35).put("detail", "Rendering full-resolution edit").toString())
                                     withContext(Dispatchers.Default) {
-                                        LocalPhotoEditor.edit(fullSource, editedLookName, autoMode = false).bitmap
+                                        val base = LocalPhotoEditor.edit(fullSource, editedLookName, autoMode = false).bitmap
+                                        val colorMode = editedIntelligenceColorMode
+                                        if (colorMode == null) base else {
+                                            try {
+                                                IntelligenceColor.apply(base, colorMode).also { output ->
+                                                    if (output !== base && !base.isRecycled) base.recycle()
+                                                }
+                                            } catch (error: Exception) {
+                                                if (!base.isRecycled) base.recycle()
+                                                throw error
+                                            }
+                                        }
                                     }
                                 }
                                 else -> fullSource
                             }
+                            if (rendered === fullSource) keepFullSource = true
+                            rendered
                         } finally {
-                            if (fullSource !== exportBitmap && fullSource !== previewBitmap && !fullSource.isRecycled) {
-                                // Ownership is transferred only when exporting the untouched original.
-                                if (target != "relight" && editedBitmap == null) Unit else fullSource.recycle()
-                            }
+                            if (!keepFullSource && !fullSource.isRecycled) fullSource.recycle()
                         }
                     } else previewBitmap
+
                     val finalBitmap = exportBitmap
                         ?: throw IllegalStateException("The export renderer returned no image.")
-                    logDebug("SAVE", "Saving original-resolution ${finalBitmap.width}x${finalBitmap.height} JPEG; target=$target")
+                    logDebug("SAVE", "Saving ${finalBitmap.width}x${finalBitmap.height} JPEG from original source; target=$target")
+                    dispatch("onProgress", JSONObject().put("progress", 0.92).put("detail", "Writing maximum-resolution JPEG").toString())
                     val saved = withContext(Dispatchers.IO) { saveBitmap(finalBitmap) }
                     logDebug("SAVE", if (saved) "Save succeeded" else "Save failed")
                     dispatch(if (saved) "onSaved" else "onError",
-                        if (saved) "{}" else JSONObject().put("message", "Couldn't save the photo.").toString())
+                        if (saved) "{}" else JSONObject().put("message", "Could not save the photo.").toString())
                 } catch (error: OutOfMemoryError) {
                     logDebug("SAVE_ERROR", "Out of memory during full-resolution export")
-                    dispatch("onError", JSONObject().put("message", "This photo is too large to export safely on available memory. Try a lower-resolution original.").toString())
+                    dispatch("onError", JSONObject().put("message", "This original is too large to render safely in available memory. The source file was not changed.").toString())
                 } catch (error: Exception) {
                     logDebug("SAVE_ERROR", "${error.javaClass.simpleName}: ${error.message}")
-                    dispatch("onError", JSONObject().put("message", error.message ?: "Couldn't export the original-resolution photo.").toString())
+                    dispatch("onError", JSONObject().put("message", error.message ?: "Could not export the original-resolution photo.").toString())
                 } finally {
                     exportBitmap?.takeIf { it !== previewBitmap && !it.isRecycled }?.recycle()
                     dispatch("onBusy", JSONObject().put("busy", false).toString())
@@ -862,8 +882,8 @@ class MainActivity : ComponentActivity() {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
             var sample = 1
             if (!fullResolution) {
-                while (bounds.outWidth / sample > 4608 || bounds.outHeight / sample > 4608 ||
-                    (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 12_000_000L) sample *= 2
+                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048 ||
+                    (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > 4_200_000L) sample *= 2
             } else {
                 val megapixels = bounds.outWidth.toLong() * bounds.outHeight.toLong() / 1_000_000L
                 logDebug("EXPORT_DECODE", "Original source ${bounds.outWidth}x${bounds.outHeight} (${megapixels}MP); decoding full resolution")
