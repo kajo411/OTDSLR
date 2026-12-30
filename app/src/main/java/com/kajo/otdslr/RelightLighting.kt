@@ -25,7 +25,7 @@ internal object RelightLighting {
         val value = index.toFloat() / LINEAR_LUT_MAX
         val srgb = if (value <= 0.0031308f) value * 12.92f
         else (1.055 * value.toDouble().pow(1.0 / 2.4) - 0.055).toFloat()
-        (srgb * 255f).roundToInt().coerceIn(0, 255).toFloat()
+        (srgb * 255f).roundToInt().coerceIn(0, 255)
     }
     fun shade(
         x: Float,
