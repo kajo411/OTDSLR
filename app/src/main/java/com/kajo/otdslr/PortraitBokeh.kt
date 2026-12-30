@@ -5,6 +5,8 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import kotlin.math.roundToInt
 
 /**
@@ -40,7 +42,10 @@ object PortraitBokeh {
             val mask = Tasks.await(segmenter.process(InputImage.fromBitmap(segmentationInput, 0)))
             val maskWidth = mask.width
             val maskHeight = mask.height
-            val confidence = mask.buffer
+            // ML Kit stores one 32-bit float confidence value per mask pixel.
+            val confidence = mask.buffer.duplicate()
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
             val maskPixels = maskWidth.toLong() * maskHeight.toLong()
             if (maskWidth <= 0 || maskHeight <= 0 ||
                 maskPixels <= 0L || maskPixels > Int.MAX_VALUE ||
@@ -50,7 +55,7 @@ object PortraitBokeh {
             // Reject empty or implausibly broad masks rather than blur the whole frame.
             var foregroundCount = 0
             for (index in 0 until maskPixels.toInt()) {
-                if (((confidence.get(index).toInt() and 0xff) / 255f) >= 0.5f) {
+                if (confidence.get(index).coerceIn(0f, 1f) >= 0.5f) {
                     foregroundCount++
                 }
             }
@@ -114,7 +119,7 @@ object PortraitBokeh {
     }
 
     private fun sampleConfidence(
-        buffer: java.nio.ByteBuffer,
+        buffer: FloatBuffer,
         width: Int,
         height: Int,
         x: Float,
@@ -126,8 +131,7 @@ object PortraitBokeh {
         val y1 = (y0 + 1).coerceAtMost(height - 1)
         val fx = (x - x0).coerceIn(0f, 1f)
         val fy = (y - y0).coerceIn(0f, 1f)
-        fun value(px: Int, py: Int) =
-            (buffer.get(py * width + px).toInt() and 0xff) / 255f
+        fun value(px: Int, py: Int) = buffer.get(py * width + px).coerceIn(0f, 1f)
         val top = value(x0, y0) * (1f - fx) + value(x1, y0) * fx
         val bottom = value(x0, y1) * (1f - fx) + value(x1, y1) * fx
         return top * (1f - fy) + bottom * fy
