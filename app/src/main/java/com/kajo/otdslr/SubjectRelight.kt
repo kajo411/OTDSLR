@@ -542,7 +542,6 @@ object SubjectRelight {
                         gradientX = gradientX,
                         gradientY = gradientY,
                         subjectMask = person,
-                        faceMask = faceConfidence(normalizedX[x], ny, faces),
                         strength = amount,
                         keyX = lightCenterX,
                         keyY = lightCenterY,
@@ -550,7 +549,6 @@ object SubjectRelight {
                         falloff = falloffValue,
                         ambientBalance = ambientValue,
                         backgroundDimAmount = backgroundDimAmount,
-                        directFlash = directFlash,
                         red = r,
                         green = g,
                         blue = b,
@@ -729,17 +727,6 @@ object SubjectRelight {
                 channel[y * width + x] = sum / diameter
             }
         }
-    }
-
-    private fun faceConfidence(x: Float, y: Float, faces: List<FaceRegion>): Float {
-        var best = 0f
-        for (face in faces) {
-            val dx = (x - face.centerX) / face.halfWidth.coerceAtLeast(0.001f)
-            val dy = (y - face.centerY) / face.halfHeight.coerceAtLeast(0.001f)
-            val distance = dx * dx + dy * dy
-            best = maxOf(best, 1f - smoothStep(0.72f, 1.12f, distance))
-        }
-        return best.coerceIn(0f, 1f)
     }
 
     /** Face bounds are optional: person relighting still works if Play Services has not downloaded the face model. */
