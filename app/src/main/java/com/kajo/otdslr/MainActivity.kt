@@ -368,19 +368,26 @@ class MainActivity : ComponentActivity() {
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
                     dispatch("onProgress", JSONObject().put("progress", 0.03).put("detail", "Preparing photo").toString())
+                    dispatch("onProgress", JSONObject().put("progress", 0.08).put("detail", "AI analyzing scene and image noise").toString())
+                    val preferredFamily = when (look) {
+                        "AI_HASSELBLAD" -> "HASSELBLAD"
+                        "AI_NIKON_Z9" -> "NIKON_Z9"
+                        "AI_LEICA" -> "LEICA"
+                        else -> null
+                    }
+                    // Analyze every source photo, even when the user chooses a fixed color look.
+                    // The selected look remains untouched for manual presets; noise diagnostics
+                    // are retained for the adaptive denoise stage and troubleshooting.
+                    val aiDecision = withContext(Dispatchers.Default) {
+                        PhotoSceneAnalyzer.analyze(source, preferredFamily)
+                    }
+                    val noise = aiDecision.noise
+                    logDebug(
+                        "AI_NOISE",
+                        "level=${noise?.level}; luma=${noise?.luminanceNoise}; chroma=${noise?.chromaNoise}; confidence=${noise?.confidence}; flatPatches=${noise?.flatPatchRatio}"
+                    )
                     val selectedLook = when (look) {
-                        "Auto" -> withContext(Dispatchers.Default) {
-                            PhotoSceneAnalyzer.analyze(source).look
-                        }
-                        "AI_HASSELBLAD" -> withContext(Dispatchers.Default) {
-                            PhotoSceneAnalyzer.analyze(source, "HASSELBLAD").look
-                        }
-                        "AI_NIKON_Z9" -> withContext(Dispatchers.Default) {
-                            PhotoSceneAnalyzer.analyze(source, "NIKON_Z9").look
-                        }
-                        "AI_LEICA" -> withContext(Dispatchers.Default) {
-                            PhotoSceneAnalyzer.analyze(source, "LEICA").look
-                        }
+                        "Auto", "AI_HASSELBLAD", "AI_NIKON_Z9", "AI_LEICA" -> aiDecision.look
                         else -> when (look) {
                             "Natural" -> "NATURAL"
                             "Portrait" -> "LEICA_PORTRAIT"
