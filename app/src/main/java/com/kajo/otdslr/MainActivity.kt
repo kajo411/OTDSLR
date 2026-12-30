@@ -932,7 +932,18 @@ class MainActivity : ComponentActivity() {
     private fun readPhotoDimensions(uri: Uri): Pair<Int, Int> {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        return if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else 0 to 0
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return 0 to 0
+
+        val orientation = contentResolver.openInputStream(uri)?.use {
+            androidx.exifinterface.media.ExifInterface(it).getAttributeInt(
+                androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+            )
+        } ?: androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+
+        // EXIF orientations 5–8 rotate the displayed image into portrait/landscape.
+        return if (orientation in 5..8) bounds.outHeight to bounds.outWidth
+        else bounds.outWidth to bounds.outHeight
     }
 
     private suspend fun decodePhoto(uri: Uri, fullResolution: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
@@ -963,11 +974,20 @@ class MainActivity : ComponentActivity() {
             } ?: androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
             val matrix = Matrix()
             when (orientation) {
-                3 -> matrix.postRotate(180f)
-                6 -> matrix.postRotate(90f)
-                8 -> matrix.postRotate(270f)
                 2 -> matrix.preScale(-1f, 1f)
+                3 -> matrix.postRotate(180f)
                 4 -> matrix.preScale(1f, -1f)
+                // Mirrored + rotated EXIF cases are common on front-camera photos.
+                5 -> {
+                    matrix.setRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                6 -> matrix.postRotate(90f)
+                7 -> {
+                    matrix.setRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+                8 -> matrix.postRotate(270f)
             }
             if (matrix.isIdentity) decoded else {
                 val fixed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
@@ -986,11 +1006,14 @@ class MainActivity : ComponentActivity() {
             source, (source.width * scale).toInt().coerceAtLeast(1),
             (source.height * scale).toInt().coerceAtLeast(1), true
         ) else source
-        val bytes = ByteArrayOutputStream().use {
-            preview.compress(Bitmap.CompressFormat.JPEG, quality, it)
-            it.toByteArray()
+        val bytes = try {
+            ByteArrayOutputStream().use {
+                preview.compress(Bitmap.CompressFormat.JPEG, quality, it)
+                it.toByteArray()
+            }
+        } finally {
+            if (preview !== source && !preview.isRecycled) preview.recycle()
         }
-        if (preview !== source) preview.recycle()
         return "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
