@@ -63,6 +63,10 @@ internal object FlashIlluminationEngine {
         }
 
         val safeStrength = strength.coerceIn(0f, 1f)
+        val depthStepX = if (depth != null) 1f / (depth.width - 1).coerceAtLeast(1) else 0f
+        val depthStepY = if (depth != null) 1f / (depth.height - 1).coerceAtLeast(1) else 0f
+        val depthSlopeScaleX = if (depth != null) (depth.width - 1) * 0.5f * 0.55f else 0f
+        val depthSlopeScaleY = if (depth != null) (depth.height - 1) * 0.5f * 0.55f else 0f
         val sceneNeed = maxOf(
             ((0.56f - subjectLuma) / 0.50f).coerceIn(0f, 1f) * 0.78f,
             subjectShadowRatio.coerceIn(0f, 0.70f) * 0.90f
@@ -148,22 +152,25 @@ internal object FlashIlluminationEngine {
                     val dx = (normalizedX[x] - centerX) / beamRadiusX
                     val dy = (py - centerY) / beamRadiusY
                     val radius = sqrt(dx * dx + dy * dy)
-                    val beam = 0.12f + 0.88f * (1f - smoothStep(0.48f, 1.30f, radius))
+                    val beam = 0.04f + 0.96f * (1f - smoothStep(0.58f, 1.35f, radius))
 
                     var diffuse = 0.68f
                     var specular = 0f
                     var distanceFalloff = 1f
                     if (depth != null && depth.values.size == depth.width * depth.height) {
                         val d = sampleDepth(depth, normalizedX[x], py)
-                        val dl = sampleDepth(depth, normalizedX[x] - 1f / width, py)
-                        val dr = sampleDepth(depth, normalizedX[x] + 1f / width, py)
-                        val dt = sampleDepth(depth, normalizedX[x], py - 1f / height)
-                        val db = sampleDepth(depth, normalizedX[x], py + 1f / height)
+                        // Sample adjacent depth pixels, not adjacent source pixels. The old
+                        // source-pixel step was far too small at full photo resolution,
+                        // collapsing estimated normals toward a flat front-facing plane.
+                        val dl = sampleDepth(depth, normalizedX[x] - depthStepX, py)
+                        val dr = sampleDepth(depth, normalizedX[x] + depthStepX, py)
+                        val dt = sampleDepth(depth, normalizedX[x], py - depthStepY)
+                        val db = sampleDepth(depth, normalizedX[x], py + depthStepY)
 
-                        // Relative inverse depth -> approximate camera-space surface normal.
-                        // Gradient gain is deliberately moderate to avoid noisy depth ridges.
-                        val dzdx = ((1f - dr) - (1f - dl)) * 1.25f
-                        val dzdy = ((1f - db) - (1f - dt)) * 1.25f
+                        // Convert one-pixel central differences into normalized-frame slopes.
+                        // MiDaS depth is relative, so the gain remains conservative.
+                        val dzdx = ((1f - dr) - (1f - dl)) * depthSlopeScaleX
+                        val dzdy = ((1f - db) - (1f - dt)) * depthSlopeScaleY
                         var nx = -dzdx
                         var ny = -dzdy
                         var nz = -1f
@@ -179,12 +186,12 @@ internal object FlashIlluminationEngine {
                         val lz0 = -1f
                         val lLen = sqrt(lx0 * lx0 + ly0 * ly0 + lz0 * lz0)
                         val lambert = ((nx * lx0 + ny * ly0 + nz * lz0) / lLen).coerceIn(0f, 1f)
-                        diffuse = (0.16f + lambert * 0.84f).coerceIn(0.16f, 1f)
+                        diffuse = (0.08f + lambert * 0.92f).coerceIn(0.08f, 1f)
 
-                        // A restrained broad specular cue adds flash character on forward-facing
-                        // surfaces without painting artificial white spots onto the face.
-                        val facing = ((nx * -lx0 + ny * -ly0 + nz * -lz0) / lLen).coerceIn(0f, 1f)
-                        specular = smoothStep(0.82f, 0.99f, facing) * 0.055f
+                        // Specular response peaks when the surface normal faces the light.
+                        // Use the same surface-to-light vector as Lambert; the previous
+                        // inverted vector suppressed the cue on camera-facing surfaces.
+                        specular = smoothStep(0.90f, 0.995f, lambert) * 0.035f
 
                         // Relative depth is not metric; use only a subtle near/far attenuation.
                         distanceFalloff = (0.90f + d * 0.10f).coerceIn(0.90f, 1f)
