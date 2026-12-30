@@ -67,7 +67,7 @@ object ExportUpscaler {
                         val p1 = sourceRow[sx.coerceIn(0, source.width - 1)]
                         val p2 = sourceRow[(sx + 1).coerceIn(0, source.width - 1)]
                         val p3 = sourceRow[(sx + 2).coerceIn(0, source.width - 1)]
-                        val a = channel(p0, 24, weights)
+                        val a = channel(p0, 24, weights, p1, p2, p3)
                         val r = channel(p0, 16, weights, p1, p2, p3)
                         val g = channel(p0, 8, weights, p1, p2, p3)
                         val b = channel(p0, 0, weights, p1, p2, p3)
