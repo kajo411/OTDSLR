@@ -2,7 +2,7 @@ name: Android Debug Build
 
 on:
   push:
-    branches: [main, feature/ai-relight-strong]
+    branches: [main, feature/ai-relight-strong, feature/harsh-flash-reengine]
   pull_request:
     branches: [main, feature/ai-noise-analysis]
   workflow_dispatch:
