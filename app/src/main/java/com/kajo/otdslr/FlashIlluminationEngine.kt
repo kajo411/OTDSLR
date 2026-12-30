@@ -9,12 +9,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Dedicated on-camera flash renderer.
+ * Directional direct-flash renderer.
  *
- * It applies a stronger multiplicative direct-flash response in linear RGB only
- * where the person matte indicates a subject. Optional face boxes provide a priority region;
- * they are not treated as skin segmentation or a depth/normal estimate.
- * Background pixels remain untouched; highlight protection preserves subject color and texture.
+ * The person matte gates illumination, while relative neural depth supplies a
+ * conservative 2.5D surface-normal cue. This is not metric 3D reconstruction.
+ * Ambient pixels outside the subject matte are preserved.
  */
 internal object FlashIlluminationEngine {
     private const val LUT_SIZE = 4096
@@ -24,7 +23,6 @@ internal object FlashIlluminationEngine {
         if (value <= 0.04045f) value / 12.92f
         else (((value + 0.055f) / 1.055f).toDouble().pow(2.4)).toFloat()
     }
-
     private val linearToSrgb = IntArray(LUT_SIZE + 1) { index ->
         val value = index.toFloat() / LUT_SIZE
         val srgb = if (value <= 0.0031308f) value * 12.92f
@@ -65,12 +63,13 @@ internal object FlashIlluminationEngine {
         }
 
         val safeStrength = strength.coerceIn(0f, 1f)
-        val sceneUnderexposure = ((0.54f - subjectLuma) / 0.48f).coerceIn(0f, 1f)
-        val sceneShadowWeight = subjectShadowRatio.coerceIn(0f, 0.70f)
+        val sceneNeed = maxOf(
+            ((0.56f - subjectLuma) / 0.50f).coerceIn(0f, 1f) * 0.78f,
+            subjectShadowRatio.coerceIn(0f, 0.70f) * 0.90f
+        )
 
-        // Estimate the illuminated target from the person matte. The virtual
-        // flashlight sits outside the image plane and aims toward this target.
-        // This is a 2D beam projection, not a claim of recovered scene depth.
+        // Find the subject bounds so the projected beam is shaped around the person,
+        // not spread uniformly across the entire frame.
         var matteWeight = 0f
         var matteCenterX = 0f
         var matteCenterY = 0f
@@ -80,11 +79,11 @@ internal object FlashIlluminationEngine {
         var maxMaskY = 0
         for (my in 0 until mask.height) {
             for (mx in 0 until mask.width) {
-                val weight = smoothStep(0.18f, 0.82f, mask.values[my * mask.width + mx])
-                if (weight > 0.02f) {
+                val weight = smoothStep(0.20f, 0.84f, mask.values[my * mask.width + mx])
+                if (weight > 0.025f) {
                     matteWeight += weight
-                    matteCenterX += (mx.toFloat() / (mask.width - 1).coerceAtLeast(1)) * weight
-                    matteCenterY += (my.toFloat() / (mask.height - 1).coerceAtLeast(1)) * weight
+                    matteCenterX += mx.toFloat() / (mask.width - 1).coerceAtLeast(1) * weight
+                    matteCenterY += my.toFloat() / (mask.height - 1).coerceAtLeast(1) * weight
                     minMaskX = minOf(minMaskX, mx)
                     maxMaskX = maxOf(maxMaskX, mx)
                     minMaskY = minOf(minMaskY, my)
@@ -92,32 +91,31 @@ internal object FlashIlluminationEngine {
                 }
             }
         }
-        val matteCenterValid = matteWeight > 1f
-        val subjectCenterX = if (faces.isNotEmpty()) faces.map { it.centerX }.average().toFloat()
-            else if (matteCenterValid) matteCenterX / matteWeight else 0.5f
-        val subjectCenterY = if (faces.isNotEmpty()) faces.map { it.centerY }.average().toFloat()
-            else if (matteCenterValid) matteCenterY / matteWeight else 0.5f
-        val subjectHalfWidth = if (matteCenterValid)
+        val validMatte = matteWeight > 1f
+        val centerX = if (faces.isNotEmpty()) faces.map { it.centerX }.average().toFloat()
+            else if (validMatte) matteCenterX / matteWeight else 0.5f
+        val centerY = if (faces.isNotEmpty()) faces.map { it.centerY }.average().toFloat()
+            else if (validMatte) matteCenterY / matteWeight else 0.46f
+        val halfW = if (validMatte)
             ((maxMaskX - minMaskX).toFloat() / (mask.width - 1).coerceAtLeast(1) * 0.5f)
-        else 0.28f
-        val subjectHalfHeight = if (matteCenterValid)
+        else 0.24f
+        val halfH = if (validMatte)
             ((maxMaskY - minMaskY).toFloat() / (mask.height - 1).coerceAtLeast(1) * 0.5f)
-        else 0.36f
-        val beamRadiusX = (subjectHalfWidth * 1.95f).coerceIn(0.34f, 0.72f)
-        val beamRadiusY = (subjectHalfHeight * 1.85f).coerceIn(0.38f, 0.78f)
+        else 0.34f
+        val beamRadiusX = (halfW * 1.55f).coerceIn(0.24f, 0.62f)
+        val beamRadiusY = (halfH * 1.48f).coerceIn(0.28f, 0.68f)
 
         try {
             for (y in 0 until height) {
                 if (y % 8 == 0) currentCoroutineContext().ensureActive()
                 source.getPixels(inputRow, 0, width, 0, y, width, 1)
-
-                val ny = y.toFloat() / (height - 1).coerceAtLeast(1)
-                val my = ny * (mask.height - 1)
-                val y0 = my.toInt().coerceIn(0, mask.height - 1)
+                val py = y.toFloat() / (height - 1).coerceAtLeast(1)
+                val maskY = py * (mask.height - 1)
+                val y0 = maskY.toInt().coerceIn(0, mask.height - 1)
                 val y1 = (y0 + 1).coerceAtMost(mask.height - 1)
-                val fy = (my - y0).coerceIn(0f, 1f)
-                val maskRow0 = y0 * mask.width
-                val maskRow1 = y1 * mask.width
+                val fy = (maskY - y0).coerceIn(0f, 1f)
+                val row0 = y0 * mask.width
+                val row1 = y1 * mask.width
 
                 for (x in 0 until width) {
                     val pixel = inputRow[x]
@@ -129,14 +127,10 @@ internal object FlashIlluminationEngine {
                     val fx = maskFx[x]
                     val x0 = maskX0[x]
                     val x1 = maskX1[x]
-                    val top = mask.values[maskRow0 + x0] * (1f - fx) +
-                        mask.values[maskRow0 + x1] * fx
-                    val bottom = mask.values[maskRow1 + x0] * (1f - fx) +
-                        mask.values[maskRow1 + x1] * fx
-                    val confidence = (top * (1f - fy) + bottom * fy).coerceIn(0f, 1f)
-                    val subjectMatte = smoothStep(0.10f, 0.88f, confidence)
-
-                    if (subjectMatte < 0.002f) {
+                    val top = mask.values[row0 + x0] * (1f - fx) + mask.values[row0 + x1] * fx
+                    val bottom = mask.values[row1 + x0] * (1f - fx) + mask.values[row1 + x1] * fx
+                    val matte = smoothStep(0.10f, 0.88f, (top * (1f - fy) + bottom * fy).coerceIn(0f, 1f))
+                    if (matte < 0.002f) {
                         outputRow[x] = pixel
                         continue
                     }
@@ -144,74 +138,68 @@ internal object FlashIlluminationEngine {
                     val r = red / 255f
                     val g = green / 255f
                     val b = blue / 255f
-                    val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b)
-                        .coerceIn(0f, 1f)
+                    val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
+                    val shadow = 1f - smoothStep(0.12f, 0.72f, luma)
+                    val underexposure = ((0.64f - luma) / 0.64f).coerceIn(0f, 1f)
+                    val highlightGuard = 1f - smoothStep(0.62f, 0.94f, luma) * 0.96f
 
-                    val shadowResponse = 1f - smoothStep(0.10f, 0.76f, luma)
-                    val localUnderexposure = ((0.62f - luma) / 0.62f).coerceIn(0f, 1f)
-                    // Protect already-bright skin, lamps and reflective objects from clipping.
-                    val highlightGuard = 1f - smoothStep(0.58f, 0.93f, luma) * 0.94f
+                    // Concentrated hotspot with a real penumbra; the beam no longer
+                    // contributes a large constant lift over the whole subject.
+                    val dx = (normalizedX[x] - centerX) / beamRadiusX
+                    val dy = (py - centerY) / beamRadiusY
+                    val radius = sqrt(dx * dx + dy * dy)
+                    val beam = 0.12f + 0.88f * (1f - smoothStep(0.48f, 1.30f, radius))
 
-                    val faceRegion = faceWeight(normalizedX[x], ny, faces)
-                    // Project a broad flashlight cone from just outside the frame toward
-                    // the detected subject. A soft elliptical beam gives a central hotspot
-                    // and gradual penumbra instead of a uniform subject-wide exposure lift.
-                    val beamDx = (normalizedX[x] - subjectCenterX) / beamRadiusX
-                    val beamDy = (ny - subjectCenterY) / beamRadiusY
-                    val beamRadius = sqrt(beamDx * beamDx + beamDy * beamDy)
-                    val beamProfile = 1f - smoothStep(0.58f, 1.42f, beamRadius)
-                    val beamContribution = 0.48f + beamProfile * 0.52f
-
-                    // Reconstruct an approximate camera-space point from neural relative
-                    // inverse depth. Surface normals are derived from neighboring 3D points.
-                    // This is monocular pseudo-geometry, not metric reconstruction.
-                    var normalLightFactor = 0.78f
-                    var distanceAttenuation = 1f
+                    var diffuse = 0.68f
+                    var specular = 0f
+                    var distanceFalloff = 1f
                     if (depth != null && depth.values.size == depth.width * depth.height) {
-                        val centerDepth = sampleDepth(depth, normalizedX[x], ny)
-                        val leftDepth = sampleDepth(depth, normalizedX[x] - 1f / width, ny)
-                        val rightDepth = sampleDepth(depth, normalizedX[x] + 1f / width, ny)
-                        val topDepth = sampleDepth(depth, normalizedX[x], ny - 1f / height)
-                        val bottomDepth = sampleDepth(depth, normalizedX[x], ny + 1f / height)
-                        // MiDaS output is relative inverse depth: brighter is nearer.
-                        val z = 0.22f + (1f - centerDepth) * 0.82f
-                        val dzdx = ((1f - rightDepth) - (1f - leftDepth)) * 1.65f
-                        val dzdy = ((1f - bottomDepth) - (1f - topDepth)) * 1.65f
-                        var nx = -dzdx
-                        var nyNormal = -dzdy
-                        var nz = -1f
-                        val normalLength = sqrt(nx * nx + nyNormal * nyNormal + nz * nz).coerceAtLeast(1e-4f)
-                        nx /= normalLength
-                        nyNormal /= normalLength
-                        nz /= normalLength
+                        val d = sampleDepth(depth, normalizedX[x], py)
+                        val dl = sampleDepth(depth, normalizedX[x] - 1f / width, py)
+                        val dr = sampleDepth(depth, normalizedX[x] + 1f / width, py)
+                        val dt = sampleDepth(depth, normalizedX[x], py - 1f / height)
+                        val db = sampleDepth(depth, normalizedX[x], py + 1f / height)
 
-                        // A broad camera-adjacent point light, slightly above the optical axis.
-                        val px = (normalizedX[x] - 0.5f) * 2f
-                        val py = (ny - 0.48f) * 2f
-                        val lx = -px * 0.42f
-                        val ly = -py * 0.42f - 0.10f
-                        val lz = -1.45f - z
-                        val lightLength = sqrt(lx * lx + ly * ly + lz * lz).coerceAtLeast(1e-4f)
-                        val lambert = ((nx * lx + nyNormal * ly + nz * lz) / lightLength).coerceIn(0f, 1f)
-                        normalLightFactor = (0.42f + lambert * 0.58f).coerceIn(0.42f, 1f)
-                        val distanceSquared = lx * lx + ly * ly + lz * lz
-                        distanceAttenuation = (1f / (1f + distanceSquared * 0.075f)).coerceIn(0.72f, 1f)
+                        // Relative inverse depth -> approximate camera-space surface normal.
+                        // Gradient gain is deliberately moderate to avoid noisy depth ridges.
+                        val dzdx = ((1f - dr) - (1f - dl)) * 1.25f
+                        val dzdy = ((1f - db) - (1f - dt)) * 1.25f
+                        var nx = -dzdx
+                        var ny = -dzdy
+                        var nz = -1f
+                        val nLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-4f)
+                        nx /= nLen
+                        ny /= nLen
+                        nz /= nLen
+
+                        // Camera-adjacent key light, slightly above and camera-left.
+                        // The vector is kept in the same approximate camera space as the normal.
+                        val lx0 = -0.24f
+                        val ly0 = -0.18f
+                        val lz0 = -1f
+                        val lLen = sqrt(lx0 * lx0 + ly0 * ly0 + lz0 * lz0)
+                        val lambert = ((nx * lx0 + ny * ly0 + nz * lz0) / lLen).coerceIn(0f, 1f)
+                        diffuse = (0.16f + lambert * 0.84f).coerceIn(0.16f, 1f)
+
+                        // A restrained broad specular cue adds flash character on forward-facing
+                        // surfaces without painting artificial white spots onto the face.
+                        val facing = ((nx * -lx0 + ny * -ly0 + nz * -lz0) / lLen).coerceIn(0f, 1f)
+                        specular = smoothStep(0.82f, 0.99f, facing) * 0.055f
+
+                        // Relative depth is not metric; use only a subtle near/far attenuation.
+                        distanceFalloff = (0.90f + d * 0.10f).coerceIn(0.90f, 1f)
                     }
 
-                    // Direct flash prioritizes the face without creating a hard face-shaped mask.
-                    val facePriority = 1f + faceRegion * 0.42f
-                    val sceneNeed = maxOf(sceneUnderexposure * 0.78f, sceneShadowWeight * 0.86f)
-                    // Neural depth-derived normal response modulates the virtual light in
-                    // linear RGB, preserving the original material texture and color ratios.
-                    val flashGain = (safeStrength * (
-                        0.16f +
-                            sceneNeed * 0.54f +
-                            shadowResponse * 0.22f +
-                            localUnderexposure * 0.14f
-                        ) * facePriority * beamContribution * normalLightFactor *
-                        distanceAttenuation * highlightGuard).coerceIn(0f, 0.82f)
+                    val face = faceWeight(normalizedX[x], py, faces)
+                    val facePriority = 1f + face * 0.24f
+                    val flashEnergy = safeStrength * (
+                        0.10f + sceneNeed * 0.62f + shadow * 0.20f + underexposure * 0.10f
+                    )
+                    val directionalGain = flashEnergy * beam * diffuse * distanceFalloff * facePriority
+                    val gain = (directionalGain * highlightGuard + specular * safeStrength * face * highlightGuard)
+                        .coerceIn(0f, 0.92f)
 
-                    if (flashGain < 0.001f) {
+                    if (gain < 0.001f) {
                         outputRow[x] = pixel
                         continue
                     }
@@ -219,22 +207,22 @@ internal object FlashIlluminationEngine {
                     val linearR = srgbToLinear[red]
                     val linearG = srgbToLinear[green]
                     val linearB = srgbToLinear[blue]
-                    // Compress only the top end of the flash response; retain channel ratios
-                    // so the subject keeps its original color rather than turning grey-white.
-                    val gain = 1f + flashGain
-                    val litR = (linearR * gain).coerceIn(0f, 1f)
-                    val litG = (linearG * gain).coerceIn(0f, 1f)
-                    val litB = (linearB * gain).coerceIn(0f, 1f)
-
-                    val outR = linearToSrgb[(litR * LUT_SIZE).roundToInt()]
-                    val outG = linearToSrgb[(litG * LUT_SIZE).roundToInt()]
-                    val outB = linearToSrgb[(litB * LUT_SIZE).roundToInt()]
+                    // Soft shoulder in linear light prevents clipping while retaining color ratios.
+                    fun illuminate(value: Float): Int {
+                        val exposed = value * (1f + gain)
+                        val rolled = if (exposed <= 0.78f) exposed
+                            else 0.78f + (exposed - 0.78f) / (1f + (exposed - 0.78f) * 1.8f)
+                        return linearToSrgb[(rolled.coerceIn(0f, 1f) * LUT_SIZE).roundToInt()]
+                    }
+                    val outR = illuminate(linearR)
+                    val outG = illuminate(linearG)
+                    val outB = illuminate(linearB)
 
                     outputRow[x] = Color.argb(
                         alpha,
-                        (red + (outR - red) * subjectMatte).roundToInt().coerceIn(0, 255),
-                        (green + (outG - green) * subjectMatte).roundToInt().coerceIn(0, 255),
-                        (blue + (outB - blue) * subjectMatte).roundToInt().coerceIn(0, 255)
+                        (red + (outR - red) * matte).roundToInt().coerceIn(0, 255),
+                        (green + (outG - green) * matte).roundToInt().coerceIn(0, 255),
+                        (blue + (outB - blue) * matte).roundToInt().coerceIn(0, 255)
                     )
                 }
                 output.setPixels(outputRow, 0, width, 0, y, width, 1)
@@ -255,10 +243,8 @@ internal object FlashIlluminationEngine {
         val y1 = (y0 + 1).coerceAtMost(depth.height - 1)
         val fx = px - x0
         val fy = py - y0
-        val a = depth.values[y0 * depth.width + x0] * (1f - fx) +
-            depth.values[y0 * depth.width + x1] * fx
-        val b = depth.values[y1 * depth.width + x0] * (1f - fx) +
-            depth.values[y1 * depth.width + x1] * fx
+        val a = depth.values[y0 * depth.width + x0] * (1f - fx) + depth.values[y0 * depth.width + x1] * fx
+        val b = depth.values[y1 * depth.width + x0] * (1f - fx) + depth.values[y1 * depth.width + x1] * fx
         return (a * (1f - fy) + b * fy).coerceIn(0f, 1f)
     }
 
@@ -267,8 +253,7 @@ internal object FlashIlluminationEngine {
         for (face in faces) {
             val dx = (x - face.centerX) / face.halfWidth.coerceAtLeast(0.001f)
             val dy = (y - face.centerY) / face.halfHeight.coerceAtLeast(0.001f)
-            val normalizedDistance = dx * dx + dy * dy
-            best = maxOf(best, 1f - smoothStep(0.72f, 1.12f, normalizedDistance))
+            best = maxOf(best, 1f - smoothStep(0.72f, 1.12f, dx * dx + dy * dy))
         }
         return best.coerceIn(0f, 1f)
     }

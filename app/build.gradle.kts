@@ -54,7 +54,6 @@ dependencies {
     implementation("com.google.mlkit:image-labeling:17.0.9")
     // Neural monocular depth model runs on-device; weights are downloaded on first use.
     implementation("org.tensorflow:tensorflow-lite:2.17.0")
-    implementation("org.tensorflow:tensorflow-lite-gpu:2.17.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
