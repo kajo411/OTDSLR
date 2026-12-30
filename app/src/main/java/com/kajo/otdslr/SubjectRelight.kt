@@ -35,9 +35,9 @@ object SubjectRelight {
         val shouldApply: Boolean
     )
 
-    private data class MaskData(val width: Int, val height: Int, val values: FloatArray)
+    internal data class MaskData(val width: Int, val height: Int, val values: FloatArray)
     /** Normalized face bounds from ML Kit; used only as a soft regional light guide. */
-    private data class FaceRegion(val centerX: Float, val centerY: Float, val halfWidth: Float, val halfHeight: Float)
+    internal data class FaceRegion(val centerX: Float, val centerY: Float, val halfWidth: Float, val halfHeight: Float)
     private data class SceneProfile(
         val averageLuma: Float,
         val shadowRatio: Float,
@@ -364,6 +364,20 @@ object SubjectRelight {
         if (directFlash && (mask == null || scene.subjectCoverage < 0.015f)) {
             if (working !== source && !working.isRecycled) working.recycle()
             return null
+        }
+        // Harsh Flash now has its own renderer. It never enters the old preset
+        // relighting path, so there is no global finish stack or synthetic DOF.
+        if (directFlash) {
+            val flashResult = FlashIlluminationEngine.render(
+                source = working,
+                mask = mask!!,
+                faces = faces,
+                strength = amount,
+                subjectLuma = scene.subjectLuma,
+                subjectShadowRatio = scene.subjectShadowRatio
+            )
+            if (working !== source && !working.isRecycled) working.recycle()
+            return flashResult
         }
         val maskWidth = mask?.width ?: 0
         val maskHeight = mask?.height ?: 0
