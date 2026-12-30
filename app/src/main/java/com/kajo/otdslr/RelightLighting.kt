@@ -35,6 +35,7 @@ internal object RelightLighting {
         gradientX: Float,
         gradientY: Float,
         subjectMask: Float,
+        faceMask: Float,
         strength: Float,
         keyX: Float,
         keyY: Float,
@@ -85,31 +86,28 @@ internal object RelightLighting {
         // The subject matte gates the flash, while a luminance roll-off protects
         // already-bright skin, white clothing and specular highlights.
         if (directFlash) {
-            // Adaptive subject-aware flash; no generative face replacement.
-            val highlightGuard = 1f - smoothRange(0.56f, 0.90f, luminance) * 0.92f
-            val shadowLift = 0.58f + shadowWeight * 0.42f
-            val localNeed = (0.50f - localLuminance).coerceIn(0f, 0.34f)
-            val energy = (strength.coerceIn(0f, 1f) *
-                (0.018f + shadowLift * 0.050f + localNeed * 0.018f) *
-                highlightGuard).coerceIn(0f, 0.062f)
-            val shape = (1f - gradientX * 0.10f - gradientY * 0.08f).coerceIn(0.94f, 1.06f)
+            // Near-axis flash is modeled as neutral incident light in linear RGB.
+            // Face regions receive a restrained local priority; the person matte
+            // prevents the flash from washing the background or leaking across edges.
+            val face = smooth(faceMask).coerceIn(0f, 1f) * subject
+            val highlightGuard = 1f - smoothRange(0.58f, 0.94f, luminance) * 0.96f
+            val localNeed = (0.50f - localLuminance).coerceIn(0f, 0.42f)
+            val shadowResponse = 0.28f + shadowWeight * 0.72f
+            val facePriority = 1f + face * 0.34f
+            val incidentLight = (strength.coerceIn(0f, 1f) *
+                (0.020f + shadowResponse * 0.105f + localNeed * 0.045f) *
+                facePriority * highlightGuard).coerceIn(0f, 0.17f)
             val lr = SRGB_TO_LINEAR[red.toInt().coerceIn(0, 255)]
             val lg = SRGB_TO_LINEAR[green.toInt().coerceIn(0, 255)]
             val lb = SRGB_TO_LINEAR[blue.toInt().coerceIn(0, 255)]
-            val litR = (lr + energy * shape).coerceIn(0f, 1f)
-            val litG = (lg + energy * shape * 0.985f).coerceIn(0f, 1f)
-            val litB = (lb + energy * shape * 0.955f).coerceIn(0f, 1f)
-            // Leica-inspired tone: warm controlled highlights and cool restrained shadows.
-            val highlightTone = smoothRange(0.40f, 0.86f, luminance) * highlightGuard
-            val shadowTone = (1f - smoothRange(0.16f, 0.56f, luminance)) * 0.45f
-            val warm = highlightTone * energy * 0.20f
-            val cool = shadowTone * 0.0022f
-            val gradedR = (litR + warm * 0.72f - cool * 0.18f).coerceIn(0f, 1f)
-            val gradedG = (litG + warm * 0.18f).coerceIn(0f, 1f)
-            val gradedB = (litB - warm * 0.30f + cool).coerceIn(0f, 1f)
-            val outR = LINEAR_TO_SRGB[(gradedR * LINEAR_LUT_MAX).roundToInt()]
-            val outG = LINEAR_TO_SRGB[(gradedG * LINEAR_LUT_MAX).roundToInt()]
-            val outB = LINEAR_TO_SRGB[(gradedB * LINEAR_LUT_MAX).roundToInt()]
+            // A neutral flash adds equal linear-light energy; no global exposure,
+            // contrast curve, tint, sharpening, or synthetic grain is applied.
+            val litR = (lr + incidentLight).coerceIn(0f, 1f)
+            val litG = (lg + incidentLight).coerceIn(0f, 1f)
+            val litB = (lb + incidentLight).coerceIn(0f, 1f)
+            val outR = LINEAR_TO_SRGB[(litR * LINEAR_LUT_MAX).roundToInt()]
+            val outG = LINEAR_TO_SRGB[(litG * LINEAR_LUT_MAX).roundToInt()]
+            val outB = LINEAR_TO_SRGB[(litB * LINEAR_LUT_MAX).roundToInt()]
             val blend = subject.coerceIn(0f, 1f)
             output[0] = (red + (outR - red) * blend).coerceIn(0f, 255f)
             output[1] = (green + (outG - green) * blend).coerceIn(0f, 255f)
