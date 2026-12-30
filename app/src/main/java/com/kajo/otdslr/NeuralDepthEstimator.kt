@@ -2,10 +2,10 @@ package com.kajo.otdslr
 
 import android.content.Context
 import android.graphics.Bitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.tensorflow.lite.Interpreter
-import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -15,11 +15,11 @@ import java.nio.ByteOrder
 import kotlin.math.max
 
 /**
- * On-device monocular neural depth estimation.
+ * On-device monocular depth estimation using MiDaS-small.
  *
- * MiDaS-small predicts relative inverse depth (not metric distance). The result
- * is cached by SubjectRelight for the selected source image and is used to
- * derive an approximate 3D surface-normal field for the virtual light solver.
+ * CPU-only execution is intentional for compatibility: GPU delegates can fail
+ * below the managed runtime on some Android GPU/driver combinations and take
+ * down the entire app process. Depth is optional; Harsh Flash has a 2D fallback.
  */
 internal object NeuralDepthEstimator {
     private const val MODEL_NAME = "midas_small_256_fp16.tflite"
@@ -33,23 +33,14 @@ internal object NeuralDepthEstimator {
     suspend fun estimate(context: Context, source: Bitmap): DepthMap? = withContext(Dispatchers.IO) {
         if (source.isRecycled) return@withContext null
         val model = obtainModel(context) ?: return@withContext null
-        val sample = Bitmap.createScaledBitmap(source, INPUT_SIZE, INPUT_SIZE, true)
-        var delegate: GpuDelegate? = null
+        var sample: Bitmap? = null
         var interpreter: Interpreter? = null
         try {
+            sample = Bitmap.createScaledBitmap(source, INPUT_SIZE, INPUT_SIZE, true)
+            // Avoid GPU delegate initialization entirely. XNNPACK stays enabled
+            // by the interpreter default and uses a bounded number of threads.
             val options = Interpreter.Options().setNumThreads(2)
-            try {
-                delegate = GpuDelegate()
-                options.addDelegate(delegate)
-                interpreter = Interpreter(model, options)
-            } catch (_: Exception) {
-                try { delegate?.close() } catch (_: Exception) {}
-                delegate = null
-                // Use a clean CPU options instance: the failed GPU delegate must
-                // not remain attached to the fallback interpreter configuration.
-                val cpuOptions = Interpreter.Options().setNumThreads(2).setUseXNNPACK(false)
-                interpreter = Interpreter(model, cpuOptions)
-            }
+            interpreter = Interpreter(model, options)
 
             val input = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 3 * 4)
                 .order(ByteOrder.nativeOrder())
@@ -84,12 +75,13 @@ internal object NeuralDepthEstimator {
                 if (raw[i].isFinite()) ((raw[i] - minValue) / range).coerceIn(0f, 1f) else 0.5f
             }
             DepthMap(INPUT_SIZE, INPUT_SIZE, normalized)
-        } catch (_: Exception) {
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            // Depth inference is an enhancement, never a prerequisite for flash.
             null
         } finally {
-            try { interpreter?.close() } catch (_: Exception) {}
-            try { delegate?.close() } catch (_: Exception) {}
-            if (!sample.isRecycled) sample.recycle()
+            try { interpreter?.close() } catch (_: Throwable) {}
+            sample?.let { if (!it.isRecycled) it.recycle() }
         }
     }
 
