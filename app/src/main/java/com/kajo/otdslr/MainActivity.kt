@@ -550,14 +550,14 @@ class MainActivity : ComponentActivity() {
                         val tunedStrength = if (isHarshFlash) {
                             (maxOf(settings.strength, 0.56f) * profile.first.first).coerceIn(0.54f, 0.82f)
                         } else (settings.strength * profile.first.first).coerceIn(0f, 0.42f)
-                        val tunedSoftness = (settings.softness * 0.58f +
-                            profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
-                        val tunedFalloff = (settings.falloff * 0.58f +
-                            profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
-                        val tunedAmbient = (settings.ambientBalance * 0.58f +
-                            profile.second * 0.42f).coerceIn(0.18f, 0.62f)
-                        // Strong is an intentional creative preset: render it even
-                        // when auto-fill heuristics decide the subject needs little fill.
+                        val tunedSoftness = if (isHarshFlash) 0.12f else
+                            (settings.softness * 0.58f + profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
+                        val tunedFalloff = if (isHarshFlash) 0.82f else
+                            (settings.falloff * 0.58f + profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
+                        val tunedAmbient = if (isHarshFlash) 0.18f else
+                            (settings.ambientBalance * 0.58f + profile.second * 0.42f).coerceIn(0.18f, 0.62f)
+                        // Harsh Flash DSLR is an intentional creative profile:
+                        // render even when auto-fill heuristics would skip a correction.
                         val shouldRender = settings.shouldApply || isHarshFlash
                         val backgroundDim = if (isHarshFlash) 0.50f else 0.065f
                         val bitmap = if (shouldRender) {
