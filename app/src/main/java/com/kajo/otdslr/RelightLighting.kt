@@ -27,6 +27,7 @@ internal object RelightLighting {
         softness: Float,
         falloff: Float,
         ambientBalance: Float,
+        backgroundDimAmount: Float = 0.065f,
         red: Float,
         green: Float,
         blue: Float,
@@ -70,11 +71,17 @@ internal object RelightLighting {
         // of a balanced fill-flash exposure. It only affects confident
         // background pixels and brighter ambient regions; dark backgrounds
         // and the subject mask are protected to avoid crushed shadows/halos.
-        val backgroundBrightness = smoothRange(0.28f, 0.76f, localLuminance)
-        val backgroundHighlightGuard = 1f - smoothRange(0.72f, 0.96f, luminance) * 0.55f
-        val backgroundDim = (background * strength * backgroundBrightness *
-            backgroundHighlightGuard * (0.035f + ambientBalance * 0.045f))
-            .coerceIn(0f, 0.065f)
+        val backgroundBrightness = smoothRange(0.14f, 0.72f, localLuminance)
+        val backgroundShadowGuard = smoothRange(0.055f, 0.24f, luminance)
+        val backgroundHighlightGuard = 1f - smoothRange(0.78f, 0.98f, luminance) * 0.72f
+        // Strong profile can reach a 50% background exposure reduction, but
+        // only on confident background pixels with sufficient ambient light.
+        // Feathered subject confidence protects hair and silhouette boundaries.
+        val dimRequest = backgroundDimAmount.coerceIn(0f, 0.50f)
+        val backgroundDim = (background * dimRequest * backgroundBrightness *
+            backgroundShadowGuard * backgroundHighlightGuard *
+            (0.72f + strength.coerceIn(0f, 1f) * 0.28f))
+            .coerceIn(0f, dimRequest)
 
         val warmKey = key * keyDiffuse * subject * strength * 0.012f
         val coolRim = rim * rimDiffuse * subject * strength * 0.006f
