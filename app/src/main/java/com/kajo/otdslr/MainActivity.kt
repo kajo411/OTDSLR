@@ -107,13 +107,14 @@ class MainActivity : ComponentActivity() {
                 // Do not recycle or replace a source bitmap while an edit, relight,
                 // preview encode, or export is still reading it.
                 photoWorkJob.cancelAndJoin()
-                photoWorkJob = SupervisorJob(scope.coroutineContext[Job])
                 val decoded = withContext(Dispatchers.IO) { decodePhoto(uri) }
                 logDebug("PHOTO_DECODE", if (decoded == null) "Decode failed" else "Decoded ${decoded.width}x${decoded.height}")
                 if (decoded == null) {
+                    photoWorkJob = SupervisorJob(scope.coroutineContext[Job])
                     dispatch("onError", JSONObject().put("message", "Couldn't open this photo. Try another image.").toString())
                 } else {
                     releasePhotoBitmaps()
+                    photoWorkJob = SupervisorJob(scope.coroutineContext[Job])
                     originalBitmap = decoded
                     originalPhotoUri = uri
                     val sourceBounds = withContext(Dispatchers.IO) { readPhotoDimensions(uri) }
