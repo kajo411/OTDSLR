@@ -60,6 +60,8 @@ class MainActivity : ComponentActivity() {
     private val nativeBridge = NativeBridge()
     private var originalBitmap: Bitmap? = null
     private var originalPhotoUri: Uri? = null
+    private var originalSourceWidth: Int = 0
+    private var originalSourceHeight: Int = 0
     private var lastRelightRequest: RelightRequest? = null
     private var editedBitmap: Bitmap? = null
     private var presetBaseBitmap: Bitmap? = null
@@ -111,6 +113,9 @@ class MainActivity : ComponentActivity() {
                     relightBaseBitmap = null
                     originalBitmap = decoded
                     originalPhotoUri = uri
+                    val sourceBounds = withContext(Dispatchers.IO) { readPhotoDimensions(uri) }
+                    originalSourceWidth = sourceBounds.first
+                    originalSourceHeight = sourceBounds.second
                     lastRelightRequest = null
                     editedBitmap = null
                     editedLookName = "Original"
@@ -712,12 +717,14 @@ class MainActivity : ComponentActivity() {
                         target != "relight" && editedBitmap != null -> editedLookName
                         else -> "Original"
                     }
+                    val exportWidth = originalSourceWidth.takeIf { it > 0 } ?: bitmap.width
+                    val exportHeight = originalSourceHeight.takeIf { it > 0 } ?: bitmap.height
                     dispatch("onExportInfo", JSONObject()
                         .put("lookName", preset)
                         .put("fileType", "JPEG")
-                        .put("width", bitmap.width)
-                        .put("height", bitmap.height)
-                        .put("megapixels", bitmap.width.toDouble() * bitmap.height.toDouble() / 1_000_000.0)
+                        .put("width", exportWidth)
+                        .put("height", exportHeight)
+                        .put("megapixels", exportWidth.toDouble() * exportHeight.toDouble() / 1_000_000.0)
                         .put("sizeBytes", sizeBytes)
                         .toString())
                 } catch (error: Exception) {
@@ -840,6 +847,12 @@ class MainActivity : ComponentActivity() {
         runOnUiThread {
             webView?.evaluateJavascript("window.otdslr && window.otdslr.$name && window.otdslr.$name(JSON.parse($safe));", null)
         }
+    }
+
+    private fun readPhotoDimensions(uri: Uri): Pair<Int, Int> {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        return if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else 0 to 0
     }
 
     private suspend fun decodePhoto(uri: Uri, fullResolution: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
