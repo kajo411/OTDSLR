@@ -45,6 +45,7 @@ object PortraitBokeh {
             // ML Kit stores one 32-bit float confidence value per mask pixel.
             val confidence = mask.buffer.duplicate()
                 .order(ByteOrder.nativeOrder())
+                .apply { rewind() }
                 .asFloatBuffer()
             val maskPixels = maskWidth.toLong() * maskHeight.toLong()
             if (maskWidth <= 0 || maskHeight <= 0 ||
