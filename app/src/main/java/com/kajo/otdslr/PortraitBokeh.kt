@@ -15,25 +15,40 @@ import kotlin.math.roundToInt
  */
 object PortraitBokeh {
     fun applyInPlace(bitmap: Bitmap, strength: Float): Boolean {
+        if (bitmap.isRecycled || strength <= 0f) return false
+
+        // Segment a bounded preview-sized copy; keep the original resolution for rendering.
+        val segmentationScale = minOf(1f, 1024f / maxOf(bitmap.width, bitmap.height))
+        val segmentationInput = if (segmentationScale < 1f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * segmentationScale).roundToInt().coerceAtLeast(1),
+                (bitmap.height * segmentationScale).roundToInt().coerceAtLeast(1),
+                true
+            )
+        } else bitmap
+
         val options = SelfieSegmenterOptions.Builder()
             .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
             .enableRawSizeMask()
             .build()
         val segmenter = Segmentation.getClient(options)
+        var smallBitmap: Bitmap? = null
+        var blurredBitmap: Bitmap? = null
 
         try {
-            val mask = Tasks.await(segmenter.process(InputImage.fromBitmap(bitmap, 0)))
+            val mask = Tasks.await(segmenter.process(InputImage.fromBitmap(segmentationInput, 0)))
             val maskWidth = mask.width
             val maskHeight = mask.height
             val confidence = mask.buffer
-            if (maskWidth <= 0 || maskHeight <= 0 || confidence.capacity() < maskWidth * maskHeight) {
-                return false
-            }
-
-            // Avoid applying blur when segmentation found no convincing person
-            // or classified almost the entire frame as foreground.
-            var foregroundCount = 0
             val maskPixels = maskWidth.toLong() * maskHeight.toLong()
+            if (maskWidth <= 0 || maskHeight <= 0 ||
+                maskPixels <= 0L || maskPixels > Int.MAX_VALUE ||
+                confidence.capacity().toLong() < maskPixels
+            ) return false
+
+            // Reject empty or implausibly broad masks rather than blur the whole frame.
+            var foregroundCount = 0
             for (index in 0 until maskPixels.toInt()) {
                 if (((confidence.get(index).toInt() and 0xff) / 255f) >= 0.5f) {
                     foregroundCount++
@@ -42,12 +57,14 @@ object PortraitBokeh {
             val foregroundRatio = foregroundCount.toFloat() / maskPixels.toFloat()
             if (foregroundRatio !in 0.04f..0.92f) return false
 
-            // Blur a reduced background copy to keep peak memory and CPU use bounded.
+            // Blur a reduced copy to bound memory and CPU use on high-resolution originals.
             val scale = minOf(1f, 1200f / maxOf(bitmap.width, bitmap.height))
             val smallWidth = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
             val smallHeight = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
             val small = Bitmap.createScaledBitmap(bitmap, smallWidth, smallHeight, true)
+            smallBitmap = small
             val blurred = boxBlur(small, (10f + 22f * strength.coerceIn(0f, 1f)).roundToInt())
+            blurredBitmap = blurred
             val backgroundPixels = IntArray(smallWidth * smallHeight)
             blurred.getPixels(backgroundPixels, 0, smallWidth, 0, 0, smallWidth, smallHeight)
 
@@ -59,13 +76,13 @@ object PortraitBokeh {
 
             for (y in 0 until height) {
                 bitmap.getPixels(foregroundRow, 0, width, 0, y, width, 1)
-                val maskY = (y.toLong() * maskHeight / height).toInt().coerceIn(0, maskHeight - 1)
+                val maskY = y.toFloat() / (height - 1).coerceAtLeast(1) * (maskHeight - 1)
                 val bgY = (y.toFloat() * smallHeight / height).toInt().coerceIn(0, smallHeight - 1)
                 for (x in 0 until width) {
-                    val maskX = (x.toLong() * maskWidth / width).toInt().coerceIn(0, maskWidth - 1)
-                    val raw = (confidence.get(maskY * maskWidth + maskX).toInt() and 0xff) / 255f
-                    // Soft transition preserves antialiased hair and clothing boundaries.
-                    val t = ((raw - 0.22f) / 0.56f).coerceIn(0f, 1f)
+                    val maskX = x.toFloat() / (width - 1).coerceAtLeast(1) * (maskWidth - 1)
+                    val raw = sampleConfidence(confidence, maskWidth, maskHeight, maskX, maskY)
+                    // A smooth confidence ramp keeps fine hair and soft edges from looking cut out.
+                    val t = ((raw - 0.18f) / 0.64f).coerceIn(0f, 1f)
                     val foreground = t * t * (3f - 2f * t)
                     val blend = (1f - foreground) * blurStrength
 
@@ -81,13 +98,39 @@ object PortraitBokeh {
                 }
                 bitmap.setPixels(outputRow, 0, width, 0, y, width, 1)
             }
-
-            if (blurred !== small) blurred.recycle()
-            if (small !== bitmap) small.recycle()
             return true
         } finally {
+            if (blurredBitmap != null && blurredBitmap !== smallBitmap && !blurredBitmap.isRecycled) {
+                blurredBitmap.recycle()
+            }
+            if (smallBitmap != null && smallBitmap !== bitmap && !smallBitmap.isRecycled) {
+                smallBitmap.recycle()
+            }
+            if (segmentationInput !== bitmap && !segmentationInput.isRecycled) {
+                segmentationInput.recycle()
+            }
             segmenter.close()
         }
+    }
+
+    private fun sampleConfidence(
+        buffer: java.nio.ByteBuffer,
+        width: Int,
+        height: Int,
+        x: Float,
+        y: Float
+    ): Float {
+        val x0 = kotlin.math.floor(x).toInt().coerceIn(0, width - 1)
+        val y0 = kotlin.math.floor(y).toInt().coerceIn(0, height - 1)
+        val x1 = (x0 + 1).coerceAtMost(width - 1)
+        val y1 = (y0 + 1).coerceAtMost(height - 1)
+        val fx = (x - x0).coerceIn(0f, 1f)
+        val fy = (y - y0).coerceIn(0f, 1f)
+        fun value(px: Int, py: Int) =
+            (buffer.get(py * width + px).toInt() and 0xff) / 255f
+        val top = value(x0, y0) * (1f - fx) + value(x1, y0) * fx
+        val bottom = value(x0, y1) * (1f - fx) + value(x1, y1) * fx
+        return top * (1f - fy) + bottom * fy
     }
 
     private fun boxBlur(source: Bitmap, radius: Int): Bitmap {
