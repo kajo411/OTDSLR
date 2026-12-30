@@ -78,11 +78,6 @@ internal object RelightLighting {
         val ambient = 0.008f + ambientBalance * 0.025f + localNeed * 0.035f
         val directional = subject * (key * keyDiffuse + fill * fillDiffuse + rim * rimDiffuse * 0.35f)
         val spill = background * (key * 0.012f + fill * 0.008f)
-        // A direct on-camera flash is close to the lens axis. Unlike a studio
-        // key light, its illumination across a portrait is broad and nearly
-        // frontal; model it as a neutral flash contribution in linear light.
-        // The subject matte gates the flash, while a luminance roll-off protects
-        // already-bright skin, white clothing and specular highlights.
         val backgroundBrightness = smoothRange(0.14f, 0.72f, localLuminance)
         val backgroundShadowGuard = smoothRange(0.055f, 0.24f, luminance)
         val backgroundHighlightGuard = 1f - smoothRange(0.78f, 0.98f, luminance) * 0.72f
