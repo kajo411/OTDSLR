@@ -47,6 +47,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -62,6 +64,9 @@ class MainActivity : ComponentActivity() {
     private var photoWorkJob = SupervisorJob(scope.coroutineContext[Job])
     private val photoScope: CoroutineScope
         get() = CoroutineScope(scope.coroutineContext + photoWorkJob)
+    // Serialize picker callbacks so two rapid selections cannot both replace
+    // photoWorkJob and release bitmaps while the other replacement is active.
+    private val photoSwitchMutex = Mutex()
     private var webView: WebView? = null
     // Keep the JavaScript interface strongly referenced for the WebView lifetime.
     private val nativeBridge = NativeBridge()
@@ -102,6 +107,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handlePickedPhoto(uri: Uri) {
         scope.launch {
+            photoSwitchMutex.withLock {
             dispatch("onBusy", JSONObject().put("busy", true).toString())
             try {
                 // Do not recycle or replace a source bitmap while an edit, relight,
@@ -139,6 +145,7 @@ class MainActivity : ComponentActivity() {
                 dispatch("onError", JSONObject().put("message", "Couldn't open this photo. Try another image.").toString())
             } finally {
                 dispatch("onBusy", JSONObject().put("busy", false).toString())
+            }
             }
         }
     }
