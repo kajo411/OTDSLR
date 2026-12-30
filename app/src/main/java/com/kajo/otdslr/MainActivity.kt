@@ -559,7 +559,7 @@ class MainActivity : ComponentActivity() {
                         // Harsh Flash is an intentional creative profile:
                         // render even when auto-fill heuristics would skip a correction.
                         val shouldRender = settings.shouldApply || isHarshFlash
-                        val backgroundDim = if (isHarshFlash) 0.50f else 0.065f
+                        val backgroundDim = if (isHarshFlash) 0.38f else 0.065f
                         val bitmap = if (shouldRender) {
                             SubjectRelight.apply(source, source, tunedStrength, null,
                                 settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
