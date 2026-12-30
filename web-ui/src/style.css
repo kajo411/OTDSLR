@@ -1452,3 +1452,29 @@ button:disabled{opacity:.58;}
 .feature-link{width:100%!important;min-height:34px!important;margin-top:7px!important;padding:0 10px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;border:1px solid rgba(255,255,255,.12)!important;border-radius:10px!important;background:rgba(255,255,255,.045)!important;color:#e2ded4!important;font-size:9px!important}
 .feature-actions{position:relative!important;bottom:auto!important;flex:none!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;padding:12px 0 0!important;background:linear-gradient(180deg,rgba(20,21,19,.72),rgba(20,21,19,.98))!important;border-top:1px solid rgba(255,255,255,.09)}
 .feature-actions>.app-button{height:43px!important;min-height:43px!important}
+
+
+/* Final B3 override: keep Before / After compact and symmetric on Edit + Relight. */
+.edit-view .edit-preview.relight-preview .preview-compare,
+.relight-view .relight-preview .preview-compare{
+  width:min(156px,calc(100% - 32px))!important;
+  min-height:0!important;
+  gap:2px!important;
+  padding:3px!important;
+  border-radius:999px!important;
+}
+.edit-view .edit-preview.relight-preview .preview-compare .compare-segment,
+.relight-view .relight-preview .preview-compare .compare-segment{
+  min-height:27px!important;
+  height:27px!important;
+  padding:0 6px!important;
+  font-size:8px!important;
+  line-height:1!important;
+  letter-spacing:1px!important;
+  border-radius:999px!important;
+  transition:background .22s ease,border-color .22s ease,color .22s ease,transform .22s ease!important;
+}
+@media(prefers-reduced-motion:reduce){
+  .edit-view .edit-preview.relight-preview .preview-compare .compare-segment,
+  .relight-view .relight-preview .preview-compare .compare-segment{transition:none!important;}
+}
