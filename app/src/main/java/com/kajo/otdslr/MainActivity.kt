@@ -723,18 +723,20 @@ class MainActivity : ComponentActivity() {
                     val finalBitmap = exportBitmap ?: renderedBitmap
                     val finalWidth = finalBitmap.width
                     val finalHeight = finalBitmap.height
-                    dispatch("onProgress", JSONObject().put("progress", 0.88).put("detail", "Enhancing fine details for HD export").toString())
-                    withContext(Dispatchers.Default) {
-                        ExportDetailEnhancer.enhanceInPlace(finalBitmap) { fraction ->
-                            runOnUiThread {
-                                dispatch("onProgress", JSONObject()
-                                    .put("progress", 0.88 + fraction * 0.035)
-                                    .put("detail", "Adaptive HD detail enhancement")
-                                    .toString())
+                    if (upscaleTo16Mp) {
+                        dispatch("onProgress", JSONObject().put("progress", 0.88).put("detail", "Finishing optional HD detail").toString())
+                        withContext(Dispatchers.Default) {
+                            ExportDetailEnhancer.enhanceInPlace(finalBitmap) { fraction ->
+                                runOnUiThread {
+                                    dispatch("onProgress", JSONObject()
+                                        .put("progress", 0.88 + fraction * 0.035)
+                                        .put("detail", "Adaptive HD detail enhancement")
+                                        .toString())
+                                }
                             }
                         }
                     }
-                    logDebug("SAVE", "Saving ${finalWidth}x${finalHeight} JPEG with adaptive HD detail finishing; target=$target")
+                    logDebug("SAVE", "Saving ${finalWidth}x${finalHeight} JPEG; target=$target; 16MP=$upscaleTo16Mp")
                     dispatch("onProgress", JSONObject().put("progress", 0.94).put("detail", "Writing maximum-resolution JPEG").toString())
                     val saved = withContext(Dispatchers.IO) { saveBitmap(finalBitmap) }
                     logDebug("SAVE", if (saved) "Save succeeded" else "Save failed")
