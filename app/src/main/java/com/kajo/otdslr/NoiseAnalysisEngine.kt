@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  * are less likely to be mistaken for noise. This is an analysis stage, not a
  * denoiser and not a trained neural network.
  */
-internal object NoiseAnalysisEngine {
+object NoiseAnalysisEngine {
     enum class Level { LOW, MODERATE, HIGH, UNCERTAIN }
 
     data class Assessment(
