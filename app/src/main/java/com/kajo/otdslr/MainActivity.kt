@@ -620,7 +620,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val result = withContext(Dispatchers.Default) {
                         // Always render from the original, never from a preset or prior preview.
-                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim, request.directFlash, )
+                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim, request.directFlash)
                     }
                     if (result != null) {
                         // Drop obsolete renders before JPEG encoding when the slider has moved on.
