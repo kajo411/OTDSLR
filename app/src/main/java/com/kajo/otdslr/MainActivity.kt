@@ -674,8 +674,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } else previewBitmap
-                    logDebug("SAVE", "Saving original-resolution ${exportBitmap.width}x${exportBitmap.height} JPEG; target=$target")
-                    val saved = withContext(Dispatchers.IO) { saveBitmap(exportBitmap) }
+                    val finalBitmap = exportBitmap
+                        ?: throw IllegalStateException("The export renderer returned no image.")
+                    logDebug("SAVE", "Saving original-resolution ${finalBitmap.width}x${finalBitmap.height} JPEG; target=$target")
+                    val saved = withContext(Dispatchers.IO) { saveBitmap(finalBitmap) }
                     logDebug("SAVE", if (saved) "Save succeeded" else "Save failed")
                     dispatch(if (saved) "onSaved" else "onError",
                         if (saved) "{}" else JSONObject().put("message", "Couldn't save the photo.").toString())
