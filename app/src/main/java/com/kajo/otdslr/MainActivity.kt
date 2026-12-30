@@ -548,7 +548,7 @@ class MainActivity : ComponentActivity() {
                             mode.equals("soft", ignoreCase = true) -> Triple(0.42f, 0.94f, 0.22f) to 0.30f
                             else -> Triple(0.56f, 0.88f, 0.30f) to 0.32f
                         }
-                        val tunedStrength = if (isHarshFlash) (settings.strength * 0.78f).coerceIn(0.28f, 0.58f)
+                        val tunedStrength = if (isHarshFlash) settings.strength.coerceIn(0.24f, 0.78f)
                             else (settings.strength * profile.first.first).coerceIn(0f, 0.42f)
                         val tunedSoftness = if (isHarshFlash) 0.84f else
                             (settings.softness * 0.58f + profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
@@ -557,7 +557,7 @@ class MainActivity : ComponentActivity() {
                         val tunedAmbient = if (isHarshFlash) 0.42f else
                             (settings.ambientBalance * 0.58f + profile.second * 0.42f).coerceIn(0.18f, 0.62f)
                         val shouldRender = settings.shouldApply || isHarshFlash
-                        val backgroundDim = if (isHarshFlash) 0.025f else 0.065f
+                        val backgroundDim = if (isHarshFlash) 0f else 0.065f
                         val bitmap = if (shouldRender) {
                             SubjectRelight.apply(source, source, tunedStrength, null,
                                 settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
