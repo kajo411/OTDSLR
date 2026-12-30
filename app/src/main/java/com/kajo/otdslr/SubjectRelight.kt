@@ -339,7 +339,7 @@ object SubjectRelight {
         )
     }
 
-    suspend fun apply(source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null, lightX: Float = 0.5f, lightY: Float = 0.43f, softness: Float = 0.58f, falloff: Float = 0.54f, ambientBalance: Float = 0.35f, backgroundDimAmount: Float = 0.065f, directFlash: Boolean = false): Bitmap? {
+    suspend fun apply(context: Context, source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null, lightX: Float = 0.5f, lightY: Float = 0.43f, softness: Float = 0.58f, falloff: Float = 0.54f, ambientBalance: Float = 0.35f, backgroundDimAmount: Float = 0.065f, directFlash: Boolean = false): Bitmap? {
         val amount = strength.coerceIn(0f, 1f)
         val lightCenterX = lightX.coerceIn(0.05f, 0.95f)
         val lightCenterY = lightY.coerceIn(0.07f, 0.93f)
@@ -359,7 +359,7 @@ object SubjectRelight {
             return original
         }
 
-        prepare(source)
+        prepare(source, context.applicationContext)
         val cached = synchronized(cacheLock) {
             if (cachedSource.get() === source) arrayOf(cachedMask, cachedScene, cachedFaces, cachedDepth) else arrayOf(null, null, null, null)
         }
