@@ -28,6 +28,7 @@ internal object RelightLighting {
         falloff: Float,
         ambientBalance: Float,
         backgroundDimAmount: Float = 0.065f,
+        directFlash: Boolean = false,
         red: Float,
         green: Float,
         blue: Float,
@@ -64,8 +65,18 @@ internal object RelightLighting {
         val ambient = 0.008f + ambientBalance * 0.025f + localNeed * 0.035f
         val directional = subject * (key * keyDiffuse + fill * fillDiffuse + rim * rimDiffuse * 0.35f)
         val spill = background * (key * 0.012f + fill * 0.008f)
-        val energy = (strength * (directional + spill + ambient * subject) *
-            (0.18f + shadowWeight * 0.82f) * highlightProtection).coerceIn(0f, 0.22f)
+        val energy = if (directFlash) {
+            // Direct on-camera flash is close to the optical axis: use a broad,
+            // frontal subject-only pulse instead of a soft spatial spotlight.
+            // Shadow-biased energy lifts underexposed subject tones while a
+            // highlight roll-off protects reflective skin and bright clothing.
+            val flashHighlightGuard = 1f - smoothRange(0.68f, 0.96f, luminance) * 0.84f
+            (subject * strength * (0.22f + shadowWeight * 0.20f) * flashHighlightGuard)
+                .coerceIn(0f, 0.34f)
+        } else {
+            (strength * (directional + spill + ambient * subject) *
+                (0.18f + shadowWeight * 0.82f) * highlightProtection).coerceIn(0f, 0.22f)
+        }
 
         // Subtle ambient pull-down creates the subject/background separation
         // of a balanced fill-flash exposure. It only affects confident
@@ -83,13 +94,19 @@ internal object RelightLighting {
             (0.72f + strength.coerceIn(0f, 1f) * 0.28f))
             .coerceIn(0f, dimRequest)
 
-        val warmKey = key * keyDiffuse * subject * strength * 0.012f
-        val coolRim = rim * rimDiffuse * subject * strength * 0.006f
+        val warmKey = if (directFlash) 0f else key * keyDiffuse * subject * strength * 0.012f
+        val coolRim = if (directFlash) 0f else rim * rimDiffuse * subject * strength * 0.006f
         val gain = 1f + energy
         val backgroundGain = 1f - backgroundDim
-        output[0] = (red * gain * (subject + background * backgroundGain) + red * warmKey - red * coolRim * 0.20f).coerceIn(0f, 255f)
-        output[1] = (green * gain * (subject + background * backgroundGain) + green * warmKey * 0.36f + green * coolRim * 0.06f).coerceIn(0f, 255f)
-        output[2] = (blue * gain * (subject + background * backgroundGain) - blue * warmKey * 0.24f + blue * coolRim).coerceIn(0f, 255f)
+        // A restrained subject-only contrast bump reproduces the punchy,
+        // hard-edged tonal character of a small direct flash source.
+        val flashContrast = if (directFlash) 1f + strength * 0.13f else 1f
+        val subjectRed = ((red * gain + red * warmKey - red * coolRim * 0.20f - 112f) * flashContrast + 112f)
+        val subjectGreen = ((green * gain + green * warmKey * 0.36f + green * coolRim * 0.06f - 112f) * flashContrast + 112f)
+        val subjectBlue = ((blue * gain - blue * warmKey * 0.24f + blue * coolRim - 112f) * flashContrast + 112f)
+        output[0] = (subjectRed * subject + red * background * backgroundGain).coerceIn(0f, 255f)
+        output[1] = (subjectGreen * subject + green * background * backgroundGain).coerceIn(0f, 255f)
+        output[2] = (subjectBlue * subject + blue * background * backgroundGain).coerceIn(0f, 255f)
     }
 
     private fun pointLight(x: Float, y: Float, lx: Float, ly: Float, radius: Float, falloff: Float): Float {
