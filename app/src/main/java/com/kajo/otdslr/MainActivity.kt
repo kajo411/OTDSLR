@@ -54,6 +54,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import android.util.Base64
 import org.json.JSONObject
 
@@ -83,6 +84,8 @@ class MainActivity : ComponentActivity() {
     private var relightBitmap: Bitmap? = null
     private var relightBaseBitmap: Bitmap? = null
     private var relightJob: Job? = null
+    // Invalidates in-flight relight renders when the UI clears the relight result.
+    private val relightGeneration = AtomicInteger(0)
     private val relightRequestLock = Any()
     private data class RelightRequest(val strength: Float, val previewOnly: Boolean, val lightX: Float, val lightY: Float, val softness: Float, val falloff: Float, val ambient: Float)
     private var pendingRelightRequest: RelightRequest? = null
@@ -371,13 +374,18 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun clearRelightBase() {
+            // Invalidate any render already running before clearing its published result.
+            // Do not recycle here: a native render/export may still hold a local reference.
+            relightGeneration.incrementAndGet()
             relightJob?.cancel()
-            synchronized(relightRequestLock) { pendingRelightRequest = null; relightJob = null }
-            relightBitmap?.takeIf { it !== originalBitmap && !it.isRecycled }?.recycle()
+            synchronized(relightRequestLock) {
+                pendingRelightRequest = null
+                relightJob = null
+            }
             relightBitmap = null
-            relightBaseBitmap?.takeIf { it !== originalBitmap && !it.isRecycled }?.recycle()
             relightBaseBitmap = null
-            logDebug("RELIGHT", "Relight result cleared independently; Edit result is untouched")
+            lastRelightRequest = null
+            logDebug("RELIGHT", "Relight result cleared; in-flight renders invalidated safely")
         }
 
         @JavascriptInterface fun applyPhoto(look: String) {
@@ -544,6 +552,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun autoRelight(mode: String = "realistic") {
+            val generation = relightGeneration.get()
             val source = originalBitmap
             if (source == null || source.isRecycled) {
                 dispatch("onError", JSONObject().put("message", "Choose a photo before using Auto Relight.").toString())
@@ -581,11 +590,13 @@ class MainActivity : ComponentActivity() {
                         lastRelightRequest = RelightRequest(tunedStrength, false, settings.lightX, settings.lightY, tunedSoftness, tunedFalloff, tunedAmbient)
                         Triple(bitmap, if (settings.shouldApply) tunedStrength else 0f, settings.shouldApply)
                     }
-                    if (source !== originalBitmap || source.isRecycled) {
-                        result.first.recycle()
-                        throw IllegalStateException("The selected photo changed. Please try again.")
+                    if (source !== originalBitmap || source.isRecycled ||
+                        generation != relightGeneration.get()
+                    ) {
+                        if (!result.first.isRecycled) result.first.recycle()
+                        throw CancellationException("Relight result was superseded.")
                     }
-                    relightBitmap?.takeIf { it !== source && !it.isRecycled }?.recycle()
+                    relightBitmap?.takeIf { it !== source && it !== result.first && !it.isRecycled }?.recycle()
                     relightBitmap = result.first
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.first, 2048, 92) }
                     dispatch("onRelightApplied", JSONObject().put("dataUrl", preview)
@@ -619,6 +630,7 @@ class MainActivity : ComponentActivity() {
                     if (next == null) relightJob = null
                     next
                 } ?: return
+                val generation = relightGeneration.get()
                 val strength = request.strength
                 val previewOnly = request.previewOnly
                 val source = originalBitmap
@@ -633,6 +645,12 @@ class MainActivity : ComponentActivity() {
                         SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient)
                     }
                     if (result != null) {
+                        // A clear action invalidates this generation even if native work
+                        // could not observe coroutine cancellation while rendering.
+                        if (generation != relightGeneration.get()) {
+                            if (!result.isRecycled) result.recycle()
+                            continue
+                        }
                         // Drop obsolete renders before JPEG encoding when the slider has moved on.
                         val superseded = previewOnly && synchronized(relightRequestLock) { pendingRelightRequest != null }
                         if (superseded) {
@@ -654,6 +672,10 @@ class MainActivity : ComponentActivity() {
                             else logDebug("RELIGHT_FRAME_DROP", "Discarded stale encoded frame at strength=$strength")
                             result.recycle()
                         } else {
+                            if (generation != relightGeneration.get()) {
+                                if (!result.isRecycled) result.recycle()
+                                continue
+                            }
                             relightBitmap?.takeIf { it !== source && it !== result && !it.isRecycled }?.recycle()
                             relightBitmap = result
                             dispatch("onRelightApplied", JSONObject().put("dataUrl", preview).put("look", "Dynamic Relight").put("width", result.width).put("height", result.height).toString())
