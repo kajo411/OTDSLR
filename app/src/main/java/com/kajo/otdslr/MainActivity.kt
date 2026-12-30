@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
     private var relightBaseBitmap: Bitmap? = null
     private var relightJob: Job? = null
     private val relightRequestLock = Any()
-    private data class RelightRequest(val strength: Float, val previewOnly: Boolean, val lightX: Float, val lightY: Float, val softness: Float, val falloff: Float, val ambient: Float)
+    private data class RelightRequest(val strength: Float, val previewOnly: Boolean, val lightX: Float, val lightY: Float, val softness: Float, val falloff: Float, val ambient: Float, val backgroundDim: Float = 0.065f)
     private var pendingRelightRequest: RelightRequest? = null
     private val pageReady = AtomicBoolean(false)
     private val reactReady = mutableStateOf(false)
@@ -546,23 +546,29 @@ class MainActivity : ComponentActivity() {
                             "strong" -> Triple(0.78f, 0.78f, 0.40f) to 0.38f
                             else -> Triple(0.56f, 0.88f, 0.30f) to 0.32f
                         }
-                        val tunedStrength = (settings.strength * profile.first.first).coerceIn(0f, 0.42f)
+                        val isStrong = mode.equals("strong", ignoreCase = true)
+                        val tunedStrength = (settings.strength * profile.first.first)
+                            .coerceIn(0f, if (isStrong) 0.72f else 0.42f)
                         val tunedSoftness = (settings.softness * 0.58f +
                             profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
                         val tunedFalloff = (settings.falloff * 0.58f +
                             profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
                         val tunedAmbient = (settings.ambientBalance * 0.58f +
                             profile.second * 0.42f).coerceIn(0.18f, 0.62f)
-                        val bitmap = if (settings.shouldApply) {
+                        // Strong is an intentional creative preset: render it even
+                        // when auto-fill heuristics decide the subject needs little fill.
+                        val shouldRender = settings.shouldApply || isStrong
+                        val backgroundDim = if (isStrong) 0.50f else 0.065f
+                        val bitmap = if (shouldRender) {
                             SubjectRelight.apply(source, source, tunedStrength, null,
                                 settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
-                                tunedAmbient) ?: throw IllegalStateException("AI Relight could not render this photo.")
+                                tunedAmbient, backgroundDim) ?: throw IllegalStateException("AI Relight could not render this photo.")
                         } else {
                             source.copy(Bitmap.Config.ARGB_8888, false)
                                 ?: throw IllegalStateException("Could not preserve the original photo.")
                         }
-                        lastRelightRequest = RelightRequest(tunedStrength, false, settings.lightX, settings.lightY, tunedSoftness, tunedFalloff, tunedAmbient)
-                        Triple(bitmap, if (settings.shouldApply) tunedStrength else 0f, settings.shouldApply)
+                        lastRelightRequest = RelightRequest(tunedStrength, false, settings.lightX, settings.lightY, tunedSoftness, tunedFalloff, tunedAmbient, backgroundDim)
+                        Triple(bitmap, if (shouldRender) tunedStrength else 0f, shouldRender)
                     }
                     if (source !== originalBitmap || source.isRecycled) {
                         result.first.recycle()
@@ -613,7 +619,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val result = withContext(Dispatchers.Default) {
                         // Always render from the original, never from a preset or prior preview.
-                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient)
+                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim)
                     }
                     if (result != null) {
                         // Drop obsolete renders before JPEG encoding when the slider has moved on.
@@ -676,7 +682,7 @@ class MainActivity : ComponentActivity() {
                                     dispatch("onProgress", JSONObject().put("progress", 0.28).put("detail", "Rebuilding subject lighting").toString())
                                     withContext(Dispatchers.Default) {
                                         SubjectRelight.apply(fullSource, fullSource, request.strength, null,
-                                            request.lightX, request.lightY, request.softness, request.falloff, request.ambient)
+                                            request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim)
                                     } ?: throw IllegalStateException("Full-resolution Relight could not be rendered.")
                                 }
                                 editedBitmap != null -> {
