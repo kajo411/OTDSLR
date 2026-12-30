@@ -62,9 +62,9 @@ object SubjectRelight {
      * One low-resolution scene pass per imported source. Slider renders reuse
      * this profile and the cached segmentation mask; no model work occurs while dragging.
      */
-    suspend fun prepare(source: Bitmap, context: Context, forceReanalyze: Boolean = false) {
+    suspend fun prepare(source: Bitmap, context: Context, forceReanalyze: Boolean = false, includeDepth: Boolean = false) {
         val cached = synchronized(cacheLock) {
-            cachedSource.get() === source && cachedScene != null && cachedMask != null && cachedFaces != null && cachedDepthAttempted
+            cachedSource.get() === source && cachedScene != null && cachedMask != null && cachedFaces != null && (!includeDepth || cachedDepthAttempted)
         }
         if (!cached || forceReanalyze) {
             // Build the replacement off-cache. A failed re-analysis never destroys
@@ -73,7 +73,7 @@ object SubjectRelight {
             val faces = detectFaces(source)
             // Neural depth is optional at runtime: if model download or GPU inference
             // is unavailable, the 2D light path remains available without crashing.
-            val depth = NeuralDepthEstimator.estimate(context.applicationContext, source)
+            val depth = if (includeDepth) NeuralDepthEstimator.estimate(context.applicationContext, source) else null
             val scene = analyzeScene(source, detected)
             currentCoroutineContext().ensureActive()
             synchronized(cacheLock) {
@@ -82,7 +82,7 @@ object SubjectRelight {
                     cachedMask = detected
                     cachedFaces = faces
                     cachedDepth = depth
-                    cachedDepthAttempted = true
+                    cachedDepthAttempted = includeDepth
                     cachedScene = scene
                 }
             }
@@ -359,7 +359,7 @@ object SubjectRelight {
             return original
         }
 
-        prepare(source, context.applicationContext)
+        prepare(source, context.applicationContext, includeDepth = directFlash)
         val cached = synchronized(cacheLock) {
             if (cachedSource.get() === source) arrayOf(cachedMask, cachedScene, cachedFaces, cachedDepth) else arrayOf(null, null, null, null)
         }
