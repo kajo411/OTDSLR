@@ -361,7 +361,7 @@ object SubjectRelight {
 
         prepare(source, context.applicationContext, includeDepth = directFlash)
         val cached = synchronized(cacheLock) {
-            if (cachedSource.get() === source) arrayOf(cachedMask, cachedScene, cachedFaces, cachedDepth) else arrayOf(null, null, null, null)
+            if (cachedSource.get() === source) arrayOf<Any?>(cachedMask, cachedScene, cachedFaces, cachedDepth) else arrayOf<Any?>(null, null, null, null)
         }
         val mask = cached[0] as? MaskData
         val faces = (cached[2] as? List<FaceRegion>).orEmpty()
