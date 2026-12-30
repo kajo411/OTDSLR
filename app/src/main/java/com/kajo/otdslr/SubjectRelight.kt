@@ -15,6 +15,7 @@ import kotlin.coroutines.resume
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.pow
 
 /**
  * Local DSLR-style on-camera fill-flash simulation.
@@ -543,11 +544,92 @@ object SubjectRelight {
             }
             output.setPixels(outputTile, 0, working.width, 0, tileTop, working.width, tileRows)
         }
+        if (directFlash) {
+            // Compact-camera flash finish: scene-adaptive exposure, punchy contrast,
+            // highlight roll-off, lifted shadows/blacks, neutral-cool WB and fine grain.
+            applyHarshFlashFinish(output, scene.subjectLuma, scene.subjectShadowRatio)
+        }
         if (!directFlash && mask != null && mask.values.isNotEmpty()) {
             applySubtleBackgroundDefocus(output, mask, amount)
         }
         if (working !== source) working.recycle()
         return output
+    }
+
+
+    /**
+     * Harsh Flash finishing stack. All values are bounded and scene-adaptive:
+     * +0.40..+1.10 EV, contrast +10..+25%, restrained highlight recovery,
+     * shadow/black lift, near-neutral cool balance and fine compact-camera grain.
+     */
+    private fun applyHarshFlashFinish(bitmap: Bitmap, subjectLuma: Float, subjectShadowRatio: Float) {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+
+        val underexposure = ((0.58f - subjectLuma) / 0.42f).coerceIn(0f, 1f)
+        val exposureEv = (0.40f + underexposure * 0.70f).coerceIn(0.40f, 1.10f)
+        val exposureGain = 2.0.pow(exposureEv.toDouble()).toFloat()
+        val contrast = (1.10f + subjectShadowRatio.coerceIn(0f, 0.60f) * 0.25f).coerceIn(1.10f, 1.25f)
+        val shadowLift = (0.10f + subjectShadowRatio.coerceIn(0f, 0.60f) * 0.12f).coerceIn(0.10f, 0.17f)
+        val grainAmplitude = 1.15f // subtle 10-20/100 equivalent, in 8-bit pixel levels
+
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val index = row + x
+                val color = pixels[index]
+                val r0 = Color.red(color).toFloat() / 255f
+                val g0 = Color.green(color).toFloat() / 255f
+                val b0 = Color.blue(color).toFloat() / 255f
+                val luma0 = 0.2126f * r0 + 0.7152f * g0 + 0.0722f * b0
+
+                var r = r0 * exposureGain
+                var g = g0 * exposureGain
+                var b = b0 * exposureGain
+                val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
+
+                // Lift shadows progressively; preserve the deepest blacks instead of flattening the frame.
+                val shadowWeight = (1f - ((luma0 - 0.035f) / 0.52f).coerceIn(0f, 1f))
+                val lift = shadowLift * shadowWeight * (0.55f + 0.45f * shadowWeight)
+                r += lift
+                g += lift
+                b += lift
+
+                // Mild S-curve contrast, followed by a soft shoulder for bright skin/specular areas.
+                r = ((r - 0.45f) * contrast + 0.45f).coerceAtLeast(0f)
+                g = ((g - 0.45f) * contrast + 0.45f).coerceAtLeast(0f)
+                b = ((b - 0.45f) * contrast + 0.45f).coerceAtLeast(0f)
+                val highlight = ((luma - 0.68f) / 0.30f).coerceIn(0f, 1f)
+                val shoulder = 1f - highlight * 0.16f
+                r = (r * shoulder).coerceIn(0f, 1f)
+                g = (g * shoulder).coerceIn(0f, 1f)
+                b = (b * shoulder).coerceIn(0f, 1f)
+
+                // Neutral-to-slightly-cool flash white balance; restrained Leica warmth remains in the relight stage.
+                r *= 0.998f
+                b *= 1.006f
+
+                // Stable fine luminance grain (no frame-to-frame flicker), gently reduced in highlights.
+                var hash = x * 374761393 + y * 668265263
+                hash = (hash xor (hash ushr 13)) * 1274126177
+                hash = hash xor (hash ushr 16)
+                val noise = (((hash ushr 8) and 0xFFFF) / 32767.5f - 1f) *
+                    grainAmplitude * (1f - highlight * 0.55f) / 255f
+                r = (r + noise).coerceIn(0f, 1f)
+                g = (g + noise).coerceIn(0f, 1f)
+                b = (b + noise).coerceIn(0f, 1f)
+
+                pixels[index] = Color.argb(
+                    Color.alpha(color),
+                    (r * 255f).roundToInt().coerceIn(0, 255),
+                    (g * 255f).roundToInt().coerceIn(0, 255),
+                    (b * 255f).roundToInt().coerceIn(0, 255)
+                )
+            }
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
     }
 
     /**
