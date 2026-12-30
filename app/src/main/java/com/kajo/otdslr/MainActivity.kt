@@ -645,7 +645,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        @JavascriptInterface fun savePhoto(target: String = "edit") {
+        @JavascriptInterface fun savePhoto(target: String = "edit", upscaleTo16Mp: Boolean = false) {
             scope.launch {
                 val uri = originalPhotoUri
                 val previewBitmap = if (target == "relight") relightBitmap ?: originalBitmap else editedBitmap ?: originalBitmap
@@ -701,7 +701,7 @@ class MainActivity : ComponentActivity() {
                     val renderedBitmap = exportBitmap
                         ?: throw IllegalStateException("The export renderer returned no image.")
                     val renderedPixels = renderedBitmap.width.toLong() * renderedBitmap.height.toLong()
-                    if (renderedPixels < 16_000_000L) {
+                    if (upscaleTo16Mp && renderedPixels < 16_000_000L) {
                         dispatch("onProgress", JSONObject().put("progress", 0.72).put("detail", "Upscaling export to 16MP").toString())
                         val upscaled = withContext(Dispatchers.Default) {
                             ExportUpscaler.upscaleTo16Mp(renderedBitmap) { fraction ->
@@ -717,6 +717,8 @@ class MainActivity : ComponentActivity() {
                             if (!renderedBitmap.isRecycled) renderedBitmap.recycle()
                             exportBitmap = upscaled
                         }
+                    } else {
+                        logDebug("EXPORT", if (upscaleTo16Mp) "Source is already at or above 16MP; keeping native resolution" else "Keeping native source resolution; 16MP upscale is disabled")
                     }
                     val finalBitmap = exportBitmap ?: renderedBitmap
                     val finalWidth = finalBitmap.width
