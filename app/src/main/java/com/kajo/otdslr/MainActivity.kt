@@ -556,7 +556,7 @@ class MainActivity : ComponentActivity() {
                             (settings.falloff * 0.58f + profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
                         val tunedAmbient = if (isHarshFlash) 0.18f else
                             (settings.ambientBalance * 0.58f + profile.second * 0.42f).coerceIn(0.18f, 0.62f)
-                        // Harsh Flash DSLR is an intentional creative profile:
+                        // Harsh Flash is an intentional creative profile:
                         // render even when auto-fill heuristics would skip a correction.
                         val shouldRender = settings.shouldApply || isHarshFlash
                         val backgroundDim = if (isHarshFlash) 0.50f else 0.065f
@@ -579,7 +579,7 @@ class MainActivity : ComponentActivity() {
                     relightBitmap = result.first
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.first, 2048, 92) }
                     dispatch("onRelightApplied", JSONObject().put("dataUrl", preview)
-                        .put("look", if (isHarshFlash) "Harsh Flash DSLR" else "AI Auto Relight")
+                        .put("look", if (isHarshFlash) "Harsh Flash" else "AI Auto Relight")
                         .put("strength", result.second).put("changed", result.third)
                         .put("width", result.first.width).put("height", result.first.height).toString())
                     logDebug("RELIGHT_AUTO", "AI fill-light completed; strength=" + result.second)
@@ -785,7 +785,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val preset = when {
                         target == "relight" && relightBitmap != null ->
-                            if (lastRelightRequest?.directFlash == true) "Harsh Flash DSLR" else "AI Auto Relight"
+                            if (lastRelightRequest?.directFlash == true) "Harsh Flash" else "AI Auto Relight"
                         target != "relight" && editedBitmap != null -> editedLookName
                         else -> "Original"
                     }
