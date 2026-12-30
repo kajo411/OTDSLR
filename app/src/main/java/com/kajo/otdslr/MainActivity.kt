@@ -535,8 +535,8 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
-                    logDebug("RELIGHT_AUTO", "Starting isolated, restrained one-tap fill-light render")
-                    val isHarshFlash = mode.equals("harshflash", ignoreCase = true) || mode.equals("strong", ignoreCase = true) || mode.equals("aiflash", ignoreCase = true)
+                    logDebug("RELIGHT_AUTO", "Starting adaptive Harsh Flash render")
+                    val isHarshFlash = mode.equals("harshflash", ignoreCase = true) || mode.equals("strong", ignoreCase = true)
                     val isDirectFlash = isHarshFlash
                     val result = withContext(Dispatchers.Default) {
                         SubjectRelight.prepare(source, forceReanalyze = true)
@@ -562,7 +562,7 @@ class MainActivity : ComponentActivity() {
                             SubjectRelight.apply(source, source, tunedStrength, null,
                                 settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
                                 tunedAmbient, backgroundDim, isDirectFlash)
-                                ?: throw IllegalStateException("AI Relight could not render this photo.")
+                                ?: throw IllegalStateException("Harsh Flash could not render this photo.")
                         } else {
                             source.copy(Bitmap.Config.ARGB_8888, false)
                                 ?: throw IllegalStateException("Could not preserve the original photo.")
@@ -581,7 +581,7 @@ class MainActivity : ComponentActivity() {
                         .put("look", if (isHarshFlash) "Harsh Flash" else "AI Auto Relight")
                         .put("strength", result.second).put("changed", result.third)
                         .put("width", result.first.width).put("height", result.first.height).toString())
-                    logDebug("RELIGHT_AUTO", "AI fill-light completed; strength=" + result.second)
+                    logDebug("RELIGHT_AUTO", "Harsh Flash completed; strength=" + result.second)
                 } catch (error: Exception) {
                     logDebug("RELIGHT_AUTO_ERROR", error.javaClass.simpleName + ": " + error.message)
                     dispatch("onError", JSONObject().put("message", error.message ?: "AI Relight failed.").toString())
