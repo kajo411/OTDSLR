@@ -281,10 +281,7 @@ class MainActivity : ComponentActivity() {
             if (!reactReady.value) {
                 Column(modifier = Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("OTDSLR", color = Color.White)
-                    Text(startupMessage.value, color = Color.LightGray)
-                    Button(onClick = { copyDebugLogToClipboard() }) {
-                        Text("COPY DEBUG LOG")
-                    }
+                    Text("Initializing app", color = Color.LightGray)
                 }
             }
             }
