@@ -26,18 +26,11 @@ object ExportDetailEnhancer {
         val next = IntArray(width)
         val output = IntArray(width)
 
-        bitmap.getPixels(current, 0, width, 0, 0, width, 1)
-        bitmap.getPixels(next, 0, width, 0, 1, width, 1)
+        bitmap.getPixels(previous, 0, width, 0, 0, width, 1)
+        bitmap.getPixels(current, 0, width, 0, 1, width, 1)
+        bitmap.getPixels(next, 0, width, 0, 2, width, 1)
 
         for (y in 1 until height - 1) {
-            if (y == 1) {
-                bitmap.getPixels(previous, 0, width, 0, 0, width, 1)
-            } else {
-                System.arraycopy(current, 0, previous, 0, width)
-            }
-            if (y + 1 < height - 1) {
-                bitmap.getPixels(next, 0, width, 0, y + 1, width, 1)
-            }
 
             for (x in 1 until width - 1) {
                 val center = current[x]
@@ -71,7 +64,6 @@ object ExportDetailEnhancer {
             output[width - 1] = current[width - 1]
             bitmap.setPixels(output, 0, width, 0, y, width, 1)
 
-            val swap = previous.copyOf()
             System.arraycopy(current, 0, previous, 0, width)
             System.arraycopy(next, 0, current, 0, width)
             if (y + 2 < height) {
