@@ -39,7 +39,7 @@ internal object NeuralDepthEstimator {
         try {
             val options = Interpreter.Options().setNumThreads(2)
             try {
-                delegate = GpuDelegate(GpuDelegate.Options().setPrecisionLossAllowed(true))
+                delegate = GpuDelegate()
                 options.addDelegate(delegate)
                 interpreter = Interpreter(model, options)
             } catch (_: Exception) {
