@@ -12,7 +12,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
 import kotlin.math.max
 
 /**
@@ -51,23 +50,23 @@ internal object NeuralDepthEstimator {
             }
 
             val input = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 3 * 4)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer()
+                .order(ByteOrder.nativeOrder())
             val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
             sample.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
             val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
             val std = floatArrayOf(0.229f, 0.224f, 0.225f)
             for (pixel in pixels) {
-                input.put(((pixel shr 16 and 0xff) / 255f - mean[0]) / std[0])
-                input.put(((pixel shr 8 and 0xff) / 255f - mean[1]) / std[1])
-                input.put(((pixel and 0xff) / 255f - mean[2]) / std[2])
+                input.putFloat(((pixel shr 16 and 0xff) / 255f - mean[0]) / std[0])
+                input.putFloat(((pixel shr 8 and 0xff) / 255f - mean[1]) / std[1])
+                input.putFloat(((pixel and 0xff) / 255f - mean[2]) / std[2])
             }
             input.rewind()
             val outputBuffer = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 4)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer()
+                .order(ByteOrder.nativeOrder())
             interpreter.run(input, outputBuffer)
             outputBuffer.rewind()
             val raw = FloatArray(INPUT_SIZE * INPUT_SIZE)
-            outputBuffer.get(raw)
+            for (i in raw.indices) raw[i] = outputBuffer.float
             var minValue = Float.POSITIVE_INFINITY
             var maxValue = Float.NEGATIVE_INFINITY
             for (value in raw) {
