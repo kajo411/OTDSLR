@@ -536,12 +536,12 @@ class MainActivity : ComponentActivity() {
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
                     logDebug("RELIGHT_AUTO", "Starting isolated, restrained one-tap fill-light render")
+                    val isHarshFlash = mode.equals("harshflash", ignoreCase = true) || mode.equals("strong", ignoreCase = true)
                     val result = withContext(Dispatchers.Default) {
                         SubjectRelight.prepare(source, forceReanalyze = true)
                         val settings = SubjectRelight.autoSettings(source)
                         // Each mode is a complete lighting recipe: intensity and
                         // advanced light shaping are tuned together.
-                        val isHarshFlash = mode.equals("harshflash", ignoreCase = true) || mode.equals("strong", ignoreCase = true)
                         val profile = when {
                             mode.equals("soft", ignoreCase = true) -> Triple(0.42f, 0.94f, 0.22f) to 0.30f
                             isHarshFlash -> Triple(0.96f, 0.18f, 0.82f) to 0.18f
