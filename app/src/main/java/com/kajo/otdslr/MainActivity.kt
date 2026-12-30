@@ -645,7 +645,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        @JavascriptInterface fun savePhoto(target: String = "edit", upscaleTo16Mp: Boolean = false) {
+        @JavascriptInterface fun savePhoto(target: String = "edit", upscaleTo16Mp: Boolean = false, hdEnchantmentEnabled: Boolean = false) {
             scope.launch {
                 val uri = originalPhotoUri
                 val previewBitmap = if (target == "relight") relightBitmap ?: originalBitmap else editedBitmap ?: originalBitmap
@@ -723,7 +723,7 @@ class MainActivity : ComponentActivity() {
                     val finalBitmap = exportBitmap ?: renderedBitmap
                     val finalWidth = finalBitmap.width
                     val finalHeight = finalBitmap.height
-                    if (upscaleTo16Mp) {
+                    if (hdEnchantmentEnabled) {
                         dispatch("onProgress", JSONObject().put("progress", 0.88).put("detail", "Finishing optional HD detail").toString())
                         withContext(Dispatchers.Default) {
                             ExportDetailEnhancer.enhanceInPlace(finalBitmap) { fraction ->
@@ -736,7 +736,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    logDebug("SAVE", "Saving ${finalWidth}x${finalHeight} JPEG; target=$target; 16MP=$upscaleTo16Mp")
+                    logDebug("SAVE", "Saving ${finalWidth}x${finalHeight} JPEG; target=$target; 16MP=$upscaleTo16Mp; HD Enchantment=$hdEnchantmentEnabled")
                     dispatch("onProgress", JSONObject().put("progress", 0.94).put("detail", "Writing maximum-resolution JPEG").toString())
                     val saved = withContext(Dispatchers.IO) { saveBitmap(finalBitmap) }
                     logDebug("SAVE", if (saved) "Save succeeded" else "Save failed")
