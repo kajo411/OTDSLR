@@ -548,18 +548,18 @@ class MainActivity : ComponentActivity() {
                             else -> Triple(0.56f, 0.88f, 0.30f) to 0.32f
                         }
                         val tunedStrength = if (isHarshFlash) {
-                            (maxOf(settings.strength, 0.56f) * profile.first.first).coerceIn(0.54f, 0.82f)
+                            (maxOf(settings.strength, 0.42f) * 0.62f).coerceIn(0.30f, 0.52f)
                         } else (settings.strength * profile.first.first).coerceIn(0f, 0.42f)
-                        val tunedSoftness = if (isHarshFlash) 0.12f else
+                        val tunedSoftness = if (isHarshFlash) 0.72f else
                             (settings.softness * 0.58f + profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
-                        val tunedFalloff = if (isHarshFlash) 0.82f else
+                        val tunedFalloff = if (isHarshFlash) 0.48f else
                             (settings.falloff * 0.58f + profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
-                        val tunedAmbient = if (isHarshFlash) 0.18f else
+                        val tunedAmbient = if (isHarshFlash) 0.30f else
                             (settings.ambientBalance * 0.58f + profile.second * 0.42f).coerceIn(0.18f, 0.62f)
-                        // Harsh Flash is an intentional creative profile:
-                        // render even when auto-fill heuristics would skip a correction.
+                        // Preserve the ambient exposure; a single-image subject
+                        // matte is not accurate enough for a dramatic background pull-down.
                         val shouldRender = settings.shouldApply || isHarshFlash
-                        val backgroundDim = if (isHarshFlash) 0.38f else 0.065f
+                        val backgroundDim = if (isHarshFlash) 0.04f else 0.065f
                         val bitmap = if (shouldRender) {
                             SubjectRelight.apply(source, source, tunedStrength, null,
                                 settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
@@ -684,7 +684,7 @@ class MainActivity : ComponentActivity() {
                                     dispatch("onProgress", JSONObject().put("progress", 0.28).put("detail", "Rebuilding subject lighting").toString())
                                     withContext(Dispatchers.Default) {
                                         SubjectRelight.apply(fullSource, fullSource, request.strength, null,
-                                            request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim)
+                                            request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim, request.directFlash)
                                     } ?: throw IllegalStateException("Full-resolution Relight could not be rendered.")
                                 }
                                 editedBitmap != null -> {
