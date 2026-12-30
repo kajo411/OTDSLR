@@ -579,7 +579,8 @@ class MainActivity : ComponentActivity() {
                     relightBitmap = result.first
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.first, 2048, 92) }
                     dispatch("onRelightApplied", JSONObject().put("dataUrl", preview)
-                        .put("look", "AI Auto Relight").put("strength", result.second).put("changed", result.third)
+                        .put("look", if (isHarshFlash) "Harsh Flash DSLR" else "AI Auto Relight")
+                        .put("strength", result.second).put("changed", result.third)
                         .put("width", result.first.width).put("height", result.first.height).toString())
                     logDebug("RELIGHT_AUTO", "AI fill-light completed; strength=" + result.second)
                 } catch (error: Exception) {
@@ -783,7 +784,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val preset = when {
-                        target == "relight" && relightBitmap != null -> "AI Auto Relight"
+                        target == "relight" && relightBitmap != null ->
+                            if (lastRelightRequest?.directFlash == true) "Harsh Flash DSLR" else "AI Auto Relight"
                         target != "relight" && editedBitmap != null -> editedLookName
                         else -> "Original"
                     }
