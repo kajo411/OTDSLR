@@ -1372,3 +1372,33 @@ button:disabled{opacity:.58;}
 .profile-variant-row.selected{background:rgba(255,255,255,.10)!important;border-color:rgba(225,218,200,.36)!important}
 @media(max-width:360px){.intelligence-color-card{padding:9px 10px}.intelligence-color-options{gap:4px}.intelligence-color-option{font-size:7px!important;gap:2px!important}.profile-variant-list{gap:6px!important}.profile-variant-row{padding:9px!important}.profile-variant-row small{font-size:7.5px}}
 
+
+
+/* Build 0.2.1 — keep the feature sheet fully inside the visible Android viewport. */
+.feature-backdrop{
+  position:fixed!important;
+  inset:0!important;
+  z-index:1000!important;
+  display:flex!important;
+  align-items:flex-start!important;
+  justify-content:flex-end!important;
+  padding:calc(env(safe-area-inset-top) + 70px) 12px calc(env(safe-area-inset-bottom) + 12px)!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+}
+.feature-menu{
+  position:relative!important;
+  flex:0 0 auto!important;
+  width:min(100%,560px)!important;
+  max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 94px)!important;
+  min-height:0!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+  -webkit-overflow-scrolling:touch!important;
+  margin:0!important;
+  padding:16px!important;
+  transform-origin:top right!important;
+}
+.feature-menu .feature-list{flex:0 1 auto;min-height:0}
+.feature-menu .feature-actions{position:sticky;bottom:0;padding:12px 0 0;background:rgba(20,21,19,.96)}
