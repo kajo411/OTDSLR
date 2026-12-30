@@ -1,5 +1,6 @@
 package com.kajo.otdslr
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.mlkit.vision.common.InputImage
@@ -27,6 +28,8 @@ object SubjectRelight {
     private var cachedSource = WeakReference<Bitmap>(null)
     private var cachedMask: MaskData? = null
     private var cachedFaces: List<FaceRegion>? = null
+    private var cachedDepth: NeuralDepthEstimator.DepthMap? = null
+    private var cachedDepthAttempted = false
     private var cachedScene: SceneProfile? = null
 
     data class AutoSettings(
@@ -59,15 +62,18 @@ object SubjectRelight {
      * One low-resolution scene pass per imported source. Slider renders reuse
      * this profile and the cached segmentation mask; no model work occurs while dragging.
      */
-    suspend fun prepare(source: Bitmap, forceReanalyze: Boolean = false) {
+    suspend fun prepare(source: Bitmap, context: Context, forceReanalyze: Boolean = false) {
         val cached = synchronized(cacheLock) {
-            cachedSource.get() === source && cachedScene != null && cachedMask != null && cachedFaces != null
+            cachedSource.get() === source && cachedScene != null && cachedMask != null && cachedFaces != null && cachedDepthAttempted
         }
         if (!cached || forceReanalyze) {
             // Build the replacement off-cache. A failed re-analysis never destroys
             // the last usable mask/profile shown to the editor.
             val detected = detectPerson(source)
             val faces = detectFaces(source)
+            // Neural depth is optional at runtime: if model download or GPU inference
+            // is unavailable, the 2D light path remains available without crashing.
+            val depth = NeuralDepthEstimator.estimate(context.applicationContext, source)
             val scene = analyzeScene(source, detected)
             currentCoroutineContext().ensureActive()
             synchronized(cacheLock) {
@@ -75,6 +81,8 @@ object SubjectRelight {
                     cachedSource = WeakReference(source)
                     cachedMask = detected
                     cachedFaces = faces
+                    cachedDepth = depth
+                    cachedDepthAttempted = true
                     cachedScene = scene
                 }
             }
@@ -353,11 +361,12 @@ object SubjectRelight {
 
         prepare(source)
         val cached = synchronized(cacheLock) {
-            if (cachedSource.get() === source) Triple(cachedMask, cachedScene, cachedFaces) else Triple(null, null, null)
+            if (cachedSource.get() === source) arrayOf(cachedMask, cachedScene, cachedFaces, cachedDepth) else arrayOf(null, null, null, null)
         }
-        val mask = cached.first
-        val faces = cached.third.orEmpty()
-        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
+        val mask = cached[0] as? MaskData
+        val faces = (cached[2] as? List<FaceRegion>).orEmpty()
+        val depth = cached[3] as? NeuralDepthEstimator.DepthMap
+        val scene = cached[1] as? SceneProfile ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
         // Harsh Flash must never fall back to an oval/guessed subject region.
         // If person segmentation is unavailable, fail safely instead of
         // lighting arbitrary central pixels or darkening the whole background.
@@ -373,6 +382,7 @@ object SubjectRelight {
                     source = working,
                     mask = mask!!,
                     faces = faces,
+                    depth = depth,
                     strength = amount,
                     subjectLuma = scene.subjectLuma,
                     subjectShadowRatio = scene.subjectShadowRatio
