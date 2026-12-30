@@ -719,8 +719,21 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val finalBitmap = exportBitmap ?: renderedBitmap
-                    logDebug("SAVE", "Saving ${finalBitmap.width}x${finalBitmap.height} JPEG; source render was ${renderedBitmap.width}x${renderedBitmap.height}; target=$target")
-                    dispatch("onProgress", JSONObject().put("progress", 0.92).put("detail", "Writing maximum-resolution JPEG").toString())
+                    val finalWidth = finalBitmap.width
+                    val finalHeight = finalBitmap.height
+                    dispatch("onProgress", JSONObject().put("progress", 0.88).put("detail", "Enhancing fine details for HD export").toString())
+                    withContext(Dispatchers.Default) {
+                        ExportDetailEnhancer.enhanceInPlace(finalBitmap) { fraction ->
+                            runOnUiThread {
+                                dispatch("onProgress", JSONObject()
+                                    .put("progress", 0.88 + fraction * 0.035)
+                                    .put("detail", "Adaptive HD detail enhancement")
+                                    .toString())
+                            }
+                        }
+                    }
+                    logDebug("SAVE", "Saving ${finalWidth}x${finalHeight} JPEG with adaptive HD detail finishing; target=$target")
+                    dispatch("onProgress", JSONObject().put("progress", 0.94).put("detail", "Writing maximum-resolution JPEG").toString())
                     val saved = withContext(Dispatchers.IO) { saveBitmap(finalBitmap) }
                     logDebug("SAVE", if (saved) "Save succeeded" else "Save failed")
                     dispatch(if (saved) "onSaved" else "onError",
