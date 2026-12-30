@@ -19,8 +19,8 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * Local DSLR-style on-camera fill-flash simulation.
- * Always processes the untouched source photo; never builds on a preset or prior result.
+ * Scene analysis and subject-mask provider for local photo relighting.
+ * Harsh Flash is rendered by FlashIlluminationEngine, independently of the relight presets.
  */
 object SubjectRelight {
     private val cacheLock = Any()
@@ -368,16 +368,18 @@ object SubjectRelight {
         // Harsh Flash now has its own renderer. It never enters the old preset
         // relighting path, so there is no global finish stack or synthetic DOF.
         if (directFlash) {
-            val flashResult = FlashIlluminationEngine.render(
-                source = working,
-                mask = mask!!,
-                faces = faces,
-                strength = amount,
-                subjectLuma = scene.subjectLuma,
-                subjectShadowRatio = scene.subjectShadowRatio
-            )
-            if (working !== source && !working.isRecycled) working.recycle()
-            return flashResult
+            return try {
+                FlashIlluminationEngine.render(
+                    source = working,
+                    mask = mask!!,
+                    faces = faces,
+                    strength = amount,
+                    subjectLuma = scene.subjectLuma,
+                    subjectShadowRatio = scene.subjectShadowRatio
+                )
+            } finally {
+                if (working !== source && !working.isRecycled) working.recycle()
+            }
         }
         val maskWidth = mask?.width ?: 0
         val maskHeight = mask?.height ?: 0
