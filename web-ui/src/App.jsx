@@ -505,7 +505,7 @@ function App() {
         <section className="relight-workspace-card">
           <div className="relight-card-heading"><div><p className="eyebrow">LIGHTING CHARACTER</p><h2>Choose the result you want</h2></div><span>01 / 02</span></div>
           <div className="relight-mode-picker" role="group" aria-label="Relight strength">
-            {[["Soft", "Gentle lift"], ["Realistic", "Natural flash"], ["Harsh Flash DSLR", "Hard direct flash"]].map(([mode, description]) => <AppButton key={mode} aria-pressed={relightMode === mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing}><b>{mode}</b><small>{description}</small></AppButton>)}
+            {[["Soft", "Gentle lift"], ["Realistic", "Natural flash"], ["Harsh Flash", "Hard direct flash"]].map(([mode, description]) => <AppButton key={mode} aria-pressed={relightMode === mode} className={"relight-mode-option " + (relightMode === mode ? "selected" : "")} onClick={() => setRelightMode(mode)} disabled={busy || relightAnalyzing}><b>{mode}</b><small>{description}</small></AppButton>)}
           </div>
           <div className="relight-analysis-summary">
             <span className={"analysis-indicator " + (relightAnalyzing ? "working" : relightAnalyzed ? "complete" : "")}><i/></span>
@@ -513,7 +513,7 @@ function App() {
               <small>{relightAnalyzing ? "Checking subject exposure, background brightness and natural light falloff." : "It simulates direct flash: stronger frontal subject illumination, punchier contrast, controlled highlights, and darker ambient background."}</small>
             </div>
           </div>
-          <AppButton className="main-action auto-relight-button" onClick={() => { if (!hasPhoto || busy || relightAnalyzing) return; setRelightAnalyzing(true); setShowOriginal(false); setSaved(false); log("RELIGHT_AUTO", "One-tap AI Auto Relight requested"); if (!native("autoRelight", relightMode === "Harsh Flash DSLR" ? "harshflash" : relightMode.toLowerCase())) setRelightAnalyzing(false); }} disabled={!hasPhoto || busy || relightAnalyzing}>
+          <AppButton className="main-action auto-relight-button" onClick={() => { if (!hasPhoto || busy || relightAnalyzing) return; setRelightAnalyzing(true); setShowOriginal(false); setSaved(false); log("RELIGHT_AUTO", "One-tap AI Auto Relight requested"); if (!native("autoRelight", relightMode === "Harsh Flash" ? "harshflash" : relightMode.toLowerCase())) setRelightAnalyzing(false); }} disabled={!hasPhoto || busy || relightAnalyzing}>
             <Icon name="sparkle"/>{relightAnalyzing ? "Analyzing photo…" : relightAnalyzed && relightResult ? "Apply Relight Again" : "Auto Relight"}
           </AppButton>
           {!hasPhoto && <p className="relight-empty-hint">Choose a photo first. Your original image will remain untouched.</p>}
