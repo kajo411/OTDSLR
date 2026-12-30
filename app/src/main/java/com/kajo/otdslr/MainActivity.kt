@@ -550,11 +550,11 @@ class MainActivity : ComponentActivity() {
                         }
                         val tunedStrength = if (isHarshFlash) settings.strength.coerceIn(0.24f, 0.78f)
                             else (settings.strength * profile.first.first).coerceIn(0f, 0.42f)
-                        val tunedSoftness = if (isHarshFlash) 0.84f else
+                        val tunedSoftness = if (isHarshFlash) settings.softness else
                             (settings.softness * 0.58f + profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
-                        val tunedFalloff = if (isHarshFlash) 0.38f else
+                        val tunedFalloff = if (isHarshFlash) settings.falloff else
                             (settings.falloff * 0.58f + profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
-                        val tunedAmbient = if (isHarshFlash) 0.42f else
+                        val tunedAmbient = if (isHarshFlash) settings.ambientBalance else
                             (settings.ambientBalance * 0.58f + profile.second * 0.42f).coerceIn(0.18f, 0.62f)
                         val shouldRender = settings.shouldApply || isHarshFlash
                         val backgroundDim = if (isHarshFlash) 0f else 0.065f
