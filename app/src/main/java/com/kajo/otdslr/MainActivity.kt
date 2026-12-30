@@ -539,7 +539,7 @@ class MainActivity : ComponentActivity() {
                     val isHarshFlash = mode.equals("harshflash", ignoreCase = true) || mode.equals("strong", ignoreCase = true)
                     val isDirectFlash = isHarshFlash
                     val result = withContext(Dispatchers.Default) {
-                        SubjectRelight.prepare(source, applicationContext, forceReanalyze = true)
+                        SubjectRelight.prepare(source, applicationContext, forceReanalyze = true, includeDepth = isHarshFlash)
                         val settings = SubjectRelight.autoSettings(source)
                         // Each mode is a complete lighting recipe: intensity and
                         // advanced light shaping are tuned together.
