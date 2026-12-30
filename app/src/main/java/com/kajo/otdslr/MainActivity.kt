@@ -496,7 +496,7 @@ class MainActivity : ComponentActivity() {
                     logDebug("RELIGHT_ANALYSIS", "Starting explicit subject and spatial-light analysis for ${source.width}x${source.height}")
                     // Re-run segmentation on demand. The cache is swapped only after
                     // the replacement scene profile is ready.
-                    withContext(Dispatchers.Default) { SubjectRelight.prepare(source, forceReanalyze = true) }
+                    withContext(Dispatchers.Default) { SubjectRelight.prepare(source, applicationContext, forceReanalyze = true) }
                     if (source !== originalBitmap || source.isRecycled) {
                         logDebug("RELIGHT_ANALYSIS", "Discarded analysis because the selected photo changed")
                         dispatch("onRelightAnalysisError", JSONObject().put("message", "The photo changed. Analyze the current photo again.").toString())
@@ -539,7 +539,7 @@ class MainActivity : ComponentActivity() {
                     val isHarshFlash = mode.equals("harshflash", ignoreCase = true) || mode.equals("strong", ignoreCase = true)
                     val isDirectFlash = isHarshFlash
                     val result = withContext(Dispatchers.Default) {
-                        SubjectRelight.prepare(source, forceReanalyze = true)
+                        SubjectRelight.prepare(source, applicationContext, forceReanalyze = true)
                         val settings = SubjectRelight.autoSettings(source)
                         // Each mode is a complete lighting recipe: intensity and
                         // advanced light shaping are tuned together.
