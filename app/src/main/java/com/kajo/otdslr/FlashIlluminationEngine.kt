@@ -6,6 +6,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Dedicated on-camera flash renderer.
@@ -35,6 +36,7 @@ internal object FlashIlluminationEngine {
         source: Bitmap,
         mask: SubjectRelight.MaskData,
         faces: List<SubjectRelight.FaceRegion>,
+        depth: NeuralDepthEstimator.DepthMap?,
         strength: Float,
         subjectLuma: Float,
         subjectShadowRatio: Float
@@ -156,20 +158,58 @@ internal object FlashIlluminationEngine {
                     // and gradual penumbra instead of a uniform subject-wide exposure lift.
                     val beamDx = (normalizedX[x] - subjectCenterX) / beamRadiusX
                     val beamDy = (ny - subjectCenterY) / beamRadiusY
-                    val beamRadius = kotlin.math.sqrt(beamDx * beamDx + beamDy * beamDy)
+                    val beamRadius = sqrt(beamDx * beamDx + beamDy * beamDy)
                     val beamProfile = 1f - smoothStep(0.58f, 1.42f, beamRadius)
                     val beamContribution = 0.48f + beamProfile * 0.52f
+
+                    // Reconstruct an approximate camera-space point from neural relative
+                    // inverse depth. Surface normals are derived from neighboring 3D points.
+                    // This is monocular pseudo-geometry, not metric reconstruction.
+                    var normalLightFactor = 0.78f
+                    var distanceAttenuation = 1f
+                    if (depth != null && depth.values.size == depth.width * depth.height) {
+                        val centerDepth = sampleDepth(depth, normalizedX[x], ny)
+                        val leftDepth = sampleDepth(depth, normalizedX[x] - 1f / width, ny)
+                        val rightDepth = sampleDepth(depth, normalizedX[x] + 1f / width, ny)
+                        val topDepth = sampleDepth(depth, normalizedX[x], ny - 1f / height)
+                        val bottomDepth = sampleDepth(depth, normalizedX[x], ny + 1f / height)
+                        // MiDaS output is relative inverse depth: brighter is nearer.
+                        val z = 0.22f + (1f - centerDepth) * 0.82f
+                        val dzdx = ((1f - rightDepth) - (1f - leftDepth)) * 1.65f
+                        val dzdy = ((1f - bottomDepth) - (1f - topDepth)) * 1.65f
+                        var nx = -dzdx
+                        var nyNormal = -dzdy
+                        var nz = -1f
+                        val normalLength = sqrt(nx * nx + nyNormal * nyNormal + nz * nz).coerceAtLeast(1e-4f)
+                        nx /= normalLength
+                        nyNormal /= normalLength
+                        nz /= normalLength
+
+                        // A broad camera-adjacent point light, slightly above the optical axis.
+                        val px = (normalizedX[x] - 0.5f) * 2f
+                        val py = (ny - 0.48f) * 2f
+                        val lx = -px * 0.42f
+                        val ly = -py * 0.42f - 0.10f
+                        val lz = -1.45f - z
+                        val lightLength = sqrt(lx * lx + ly * ly + lz * lz).coerceAtLeast(1e-4f)
+                        val lambert = ((nx * lx + nyNormal * ly + nz * lz) / lightLength).coerceIn(0f, 1f)
+                        normalLightFactor = (0.42f + lambert * 0.58f).coerceIn(0.42f, 1f)
+                        val distanceSquared = lx * lx + ly * ly + lz * lz
+                        distanceAttenuation = (1f / (1f + distanceSquared * 0.075f)).coerceIn(0.72f, 1f)
+                    }
+
                     // Direct flash prioritizes the face without creating a hard face-shaped mask.
                     val facePriority = 1f + faceRegion * 0.42f
                     val sceneNeed = maxOf(sceneUnderexposure * 0.78f, sceneShadowWeight * 0.86f)
-                    // Multiplicative linear-light illumination, spatially shaped by the
-                    // virtual beam and attenuated in darker regions; no grey overlay.
+                    // Neural depth-derived normal response modulates the virtual light in
+                    // linear RGB, preserving the original material texture and color ratios.
                     val flashGain = (safeStrength * (
                         0.16f +
                             sceneNeed * 0.54f +
                             shadowResponse * 0.22f +
                             localUnderexposure * 0.14f
-                        ) * facePriority * beamContribution * highlightGuard).coerceIn(0f, 0.82f)
+                        ) * facePriority * beamContribution * normalLightFactor *
+                        distanceAttenuation * highlightGuard).coerceIn(0f, 0.82f)
 
                     if (flashGain < 0.001f) {
                         outputRow[x] = pixel
@@ -204,6 +244,22 @@ internal object FlashIlluminationEngine {
             if (!output.isRecycled) output.recycle()
             throw error
         }
+    }
+
+    private fun sampleDepth(depth: NeuralDepthEstimator.DepthMap, x: Float, y: Float): Float {
+        val px = x.coerceIn(0f, 1f) * (depth.width - 1)
+        val py = y.coerceIn(0f, 1f) * (depth.height - 1)
+        val x0 = px.toInt().coerceIn(0, depth.width - 1)
+        val y0 = py.toInt().coerceIn(0, depth.height - 1)
+        val x1 = (x0 + 1).coerceAtMost(depth.width - 1)
+        val y1 = (y0 + 1).coerceAtMost(depth.height - 1)
+        val fx = px - x0
+        val fy = py - y0
+        val a = depth.values[y0 * depth.width + x0] * (1f - fx) +
+            depth.values[y0 * depth.width + x1] * fx
+        val b = depth.values[y1 * depth.width + x0] * (1f - fx) +
+            depth.values[y1 * depth.width + x1] * fx
+        return (a * (1f - fy) + b * fy).coerceIn(0f, 1f)
     }
 
     private fun faceWeight(x: Float, y: Float, faces: List<SubjectRelight.FaceRegion>): Float {
