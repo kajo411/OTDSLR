@@ -114,7 +114,7 @@ internal object RelightLighting {
             output[0] = (red + (outR - red) * blend).coerceIn(0f, 255f)
             output[1] = (green + (outG - green) * blend).coerceIn(0f, 255f)
             output[2] = (blue + (outB - blue) * blend).coerceIn(0f, 255f)
-            return            return
+            return
         }
 
         val backgroundBrightness = smoothRange(0.14f, 0.72f, localLuminance)
