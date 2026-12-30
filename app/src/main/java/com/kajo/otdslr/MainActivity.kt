@@ -603,6 +603,8 @@ class MainActivity : ComponentActivity() {
                         .put("look", "AI Auto Relight").put("strength", result.second).put("changed", result.third)
                         .put("width", result.first.width).put("height", result.first.height).toString())
                     logDebug("RELIGHT_AUTO", "AI fill-light completed; strength=" + result.second)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     logDebug("RELIGHT_AUTO_ERROR", error.javaClass.simpleName + ": " + error.message)
                     dispatch("onError", JSONObject().put("message", error.message ?: "AI Relight failed.").toString())
