@@ -10,10 +10,10 @@ import kotlin.math.roundToInt
 /**
  * Dedicated on-camera flash renderer.
  *
- * It adds neutral incident light in linear RGB only where the person matte
- * indicates a subject. Optional face boxes provide a gentle priority region;
+ * It applies a stronger multiplicative direct-flash response in linear RGB only
+ * where the person matte indicates a subject. Optional face boxes provide a priority region;
  * they are not treated as skin segmentation or a depth/normal estimate.
- * The original scene, background, color balance and texture are otherwise kept.
+ * Background pixels remain untouched; highlight protection preserves subject color and texture.
  */
 internal object FlashIlluminationEngine {
     private const val LUT_SIZE = 4096
@@ -107,33 +107,38 @@ internal object FlashIlluminationEngine {
                     val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b)
                         .coerceIn(0f, 1f)
 
-                    val shadowResponse = 1f - smoothStep(0.14f, 0.72f, luma)
-                    val localUnderexposure = ((0.52f - luma) / 0.52f).coerceIn(0f, 1f)
-                    val highlightGuard = 1f - smoothStep(0.60f, 0.94f, luma) * 0.97f
+                    val shadowResponse = 1f - smoothStep(0.10f, 0.76f, luma)
+                    val localUnderexposure = ((0.62f - luma) / 0.62f).coerceIn(0f, 1f)
+                    // Protect already-bright skin, lamps and reflective objects from clipping.
+                    val highlightGuard = 1f - smoothStep(0.58f, 0.93f, luma) * 0.94f
 
-                    val faceWeight = faceWeight(normalizedX[x], ny, faces)
-                    val facePriority = 1f + faceWeight * 0.28f
-                    val sceneNeed = maxOf(sceneUnderexposure * 0.62f, sceneShadowWeight * 0.72f)
-                    val lightEnergy = (safeStrength * (
-                        0.016f +
-                            shadowResponse * 0.095f +
-                            localUnderexposure * 0.032f +
-                            sceneNeed * 0.045f
-                        ) * facePriority * highlightGuard).coerceIn(0f, 0.155f)
+                    val faceRegion = faceWeight(normalizedX[x], ny, faces)
+                    // Direct flash prioritizes the face without creating a hard face-shaped mask.
+                    val facePriority = 1f + faceRegion * 0.48f
+                    val sceneNeed = maxOf(sceneUnderexposure * 0.78f, sceneShadowWeight * 0.86f)
+                    // A multiplicative linear-light lift preserves more local contrast than
+                    // adding the same grey veil to every subject pixel.
+                    val flashGain = (safeStrength * (
+                        0.20f +
+                            sceneNeed * 0.58f +
+                            shadowResponse * 0.24f +
+                            localUnderexposure * 0.16f
+                        ) * facePriority * highlightGuard).coerceIn(0f, 0.82f)
 
-                    if (lightEnergy < 0.0005f) {
+                    if (flashGain < 0.001f) {
                         outputRow[x] = pixel
                         continue
                     }
 
-                    // Neutral flash is additive incident light in linear RGB.
-                    // No global EV push, contrast curve, tint, grain or blur.
                     val linearR = srgbToLinear[red]
                     val linearG = srgbToLinear[green]
                     val linearB = srgbToLinear[blue]
-                    val litR = (linearR + lightEnergy).coerceIn(0f, 1f)
-                    val litG = (linearG + lightEnergy).coerceIn(0f, 1f)
-                    val litB = (linearB + lightEnergy).coerceIn(0f, 1f)
+                    // Compress only the top end of the flash response; retain channel ratios
+                    // so the subject keeps its original color rather than turning grey-white.
+                    val gain = 1f + flashGain
+                    val litR = (linearR * gain).coerceIn(0f, 1f)
+                    val litG = (linearG * gain).coerceIn(0f, 1f)
+                    val litB = (linearB * gain).coerceIn(0f, 1f)
 
                     val outR = linearToSrgb[(litR * LUT_SIZE).roundToInt()]
                     val outG = linearToSrgb[(litG * LUT_SIZE).roundToInt()]
