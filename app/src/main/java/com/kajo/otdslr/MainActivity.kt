@@ -698,9 +698,28 @@ class MainActivity : ComponentActivity() {
                         }
                     } else previewBitmap
 
-                    val finalBitmap = exportBitmap
+                    val renderedBitmap = exportBitmap
                         ?: throw IllegalStateException("The export renderer returned no image.")
-                    logDebug("SAVE", "Saving ${finalBitmap.width}x${finalBitmap.height} JPEG from original source; target=$target")
+                    val renderedPixels = renderedBitmap.width.toLong() * renderedBitmap.height.toLong()
+                    if (renderedPixels < 16_000_000L) {
+                        dispatch("onProgress", JSONObject().put("progress", 0.72).put("detail", "Upscaling export to 16MP").toString())
+                        val upscaled = withContext(Dispatchers.Default) {
+                            ExportUpscaler.upscaleTo16Mp(renderedBitmap) { fraction ->
+                                runOnUiThread {
+                                    dispatch("onProgress", JSONObject()
+                                        .put("progress", 0.72 + fraction * 0.16)
+                                        .put("detail", "High-quality 16MP interpolation")
+                                        .toString())
+                                }
+                            }
+                        }
+                        if (upscaled !== renderedBitmap) {
+                            if (!renderedBitmap.isRecycled) renderedBitmap.recycle()
+                            exportBitmap = upscaled
+                        }
+                    }
+                    val finalBitmap = exportBitmap ?: renderedBitmap
+                    logDebug("SAVE", "Saving ${finalBitmap.width}x${finalBitmap.height} JPEG; source render was ${renderedBitmap.width}x${renderedBitmap.height}; target=$target")
                     dispatch("onProgress", JSONObject().put("progress", 0.92).put("detail", "Writing maximum-resolution JPEG").toString())
                     val saved = withContext(Dispatchers.IO) { saveBitmap(finalBitmap) }
                     logDebug("SAVE", if (saved) "Save succeeded" else "Save failed")
