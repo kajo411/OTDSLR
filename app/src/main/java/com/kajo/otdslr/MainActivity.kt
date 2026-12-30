@@ -131,6 +131,8 @@ class MainActivity : ComponentActivity() {
                         .put("height", decoded.height)
                         .toString())
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 logDebug("PHOTO_DECODE_ERROR", "${error.javaClass.simpleName}: ${error.message}")
                 android.util.Log.e("OTDSLR", "Could not load selected photo", error)
