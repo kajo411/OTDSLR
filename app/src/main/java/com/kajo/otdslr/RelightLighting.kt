@@ -84,6 +84,37 @@ internal object RelightLighting {
         // frontal; model it as a neutral flash contribution in linear light.
         // The subject matte gates the flash, while a luminance roll-off protects
         // already-bright skin, white clothing and specular highlights.
+        if (directFlash) {
+            // Keep the ambient frame intact: strong subject/background separation
+            // from a single-image matte tends to look like a cut-out, not flash.
+            // A restrained, neutral frontal lift with a gentle highlight knee is
+            // more convincing than a large exposure jump or aggressive contrast.
+            val highlightGuard = 1f - smoothRange(0.62f, 0.92f, luminance) * 0.88f
+            val shadowLift = 0.55f + shadowWeight * 0.45f
+            val flashEnergy = (strength.coerceIn(0f, 1f) *
+                (0.012f + shadowLift * 0.045f) * highlightGuard).coerceIn(0f, 0.048f)
+            val contrast = 1f + strength.coerceIn(0f, 1f) * 0.035f
+            val pivot = 0.18f
+
+            val linearR = SRGB_TO_LINEAR[red.toInt().coerceIn(0, 255)]
+            val linearG = SRGB_TO_LINEAR[green.toInt().coerceIn(0, 255)]
+            val linearB = SRGB_TO_LINEAR[blue.toInt().coerceIn(0, 255)]
+            val flashedR = ((linearR + flashEnergy - pivot) * contrast + pivot).coerceIn(0f, 1f)
+            val flashedG = ((linearG + flashEnergy - pivot) * contrast + pivot).coerceIn(0f, 1f)
+            val flashedB = ((linearB + flashEnergy - pivot) * contrast + pivot).coerceIn(0f, 1f)
+            val subjectR = LINEAR_TO_SRGB[(flashedR * LINEAR_LUT_MAX).roundToInt()]
+            val subjectG = LINEAR_TO_SRGB[(flashedG * LINEAR_LUT_MAX).roundToInt()]
+            val subjectB = LINEAR_TO_SRGB[(flashedB * LINEAR_LUT_MAX).roundToInt()]
+
+            // The matte only controls a very gentle transition at the subject
+            // boundary; do not darken the background or create a visible halo.
+            val blend = subject.coerceIn(0f, 1f)
+            output[0] = (red + (subjectR - red) * blend).coerceIn(0f, 255f)
+            output[1] = (green + (subjectG - green) * blend).coerceIn(0f, 255f)
+            output[2] = (blue + (subjectB - blue) * blend).coerceIn(0f, 255f)
+            return
+        }
+
         val backgroundBrightness = smoothRange(0.14f, 0.72f, localLuminance)
         val backgroundShadowGuard = smoothRange(0.055f, 0.24f, luminance)
         val backgroundHighlightGuard = 1f - smoothRange(0.78f, 0.98f, luminance) * 0.72f
@@ -93,31 +124,6 @@ internal object RelightLighting {
             (0.72f + strength.coerceIn(0f, 1f) * 0.28f))
             .coerceIn(0f, dimRequest)
         val backgroundGain = 1f - backgroundDim
-
-        if (directFlash) {
-            val highlightGuard = 1f - smoothRange(0.66f, 0.94f, luminance) * 0.84f
-            val flashEnergy = (strength * (0.025f + shadowWeight * 0.085f) *
-                highlightGuard).coerceIn(0f, 0.105f)
-            val contrast = 1f + strength * 0.12f
-            val pivot = 0.18f
-
-            val linearR = SRGB_TO_LINEAR[red.toInt().coerceIn(0, 255)]
-            val linearG = SRGB_TO_LINEAR[green.toInt().coerceIn(0, 255)]
-            val linearB = SRGB_TO_LINEAR[blue.toInt().coerceIn(0, 255)]
-            // Add neutral frontal flash energy, then apply a restrained hard-flash
-            // contrast curve. This preserves channel ratios much better than
-            // multiplying gamma-encoded RGB values directly.
-            val flashedR = ((linearR + flashEnergy - pivot) * contrast + pivot).coerceIn(0f, 1f)
-            val flashedG = ((linearG + flashEnergy - pivot) * contrast + pivot).coerceIn(0f, 1f)
-            val flashedB = ((linearB + flashEnergy - pivot) * contrast + pivot).coerceIn(0f, 1f)
-            val subjectR = LINEAR_TO_SRGB[(flashedR * LINEAR_LUT_MAX).roundToInt()]
-            val subjectG = LINEAR_TO_SRGB[(flashedG * LINEAR_LUT_MAX).roundToInt()]
-            val subjectB = LINEAR_TO_SRGB[(flashedB * LINEAR_LUT_MAX).roundToInt()]
-            output[0] = (subjectR * subject + red * background * backgroundGain).coerceIn(0f, 255f)
-            output[1] = (subjectG * subject + green * background * backgroundGain).coerceIn(0f, 255f)
-            output[2] = (subjectB * subject + blue * background * backgroundGain).coerceIn(0f, 255f)
-            return
-        }
 
         val energy = (strength * (directional + spill + ambient * subject) *
             (0.18f + shadowWeight * 0.82f) * highlightProtection).coerceIn(0f, 0.22f)
