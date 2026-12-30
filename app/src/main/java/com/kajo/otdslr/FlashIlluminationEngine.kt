@@ -66,6 +66,44 @@ internal object FlashIlluminationEngine {
         val sceneUnderexposure = ((0.54f - subjectLuma) / 0.48f).coerceIn(0f, 1f)
         val sceneShadowWeight = subjectShadowRatio.coerceIn(0f, 0.70f)
 
+        // Estimate the illuminated target from the person matte. The virtual
+        // flashlight sits outside the image plane and aims toward this target.
+        // This is a 2D beam projection, not a claim of recovered scene depth.
+        var matteWeight = 0f
+        var matteCenterX = 0f
+        var matteCenterY = 0f
+        var minMaskX = mask.width
+        var maxMaskX = 0
+        var minMaskY = mask.height
+        var maxMaskY = 0
+        for (my in 0 until mask.height) {
+            for (mx in 0 until mask.width) {
+                val weight = smoothStep(0.18f, 0.82f, mask.values[my * mask.width + mx])
+                if (weight > 0.02f) {
+                    matteWeight += weight
+                    matteCenterX += (mx.toFloat() / (mask.width - 1).coerceAtLeast(1)) * weight
+                    matteCenterY += (my.toFloat() / (mask.height - 1).coerceAtLeast(1)) * weight
+                    minMaskX = minOf(minMaskX, mx)
+                    maxMaskX = maxOf(maxMaskX, mx)
+                    minMaskY = minOf(minMaskY, my)
+                    maxMaskY = maxOf(maxMaskY, my)
+                }
+            }
+        }
+        val matteCenterValid = matteWeight > 1f
+        val subjectCenterX = if (faces.isNotEmpty()) faces.map { it.centerX }.average().toFloat()
+            else if (matteCenterValid) matteCenterX / matteWeight else 0.5f
+        val subjectCenterY = if (faces.isNotEmpty()) faces.map { it.centerY }.average().toFloat()
+            else if (matteCenterValid) matteCenterY / matteWeight else 0.5f
+        val subjectHalfWidth = if (matteCenterValid)
+            ((maxMaskX - minMaskX).toFloat() / (mask.width - 1).coerceAtLeast(1) * 0.5f)
+        else 0.28f
+        val subjectHalfHeight = if (matteCenterValid)
+            ((maxMaskY - minMaskY).toFloat() / (mask.height - 1).coerceAtLeast(1) * 0.5f)
+        else 0.36f
+        val beamRadiusX = (subjectHalfWidth * 1.95f).coerceIn(0.34f, 0.72f)
+        val beamRadiusY = (subjectHalfHeight * 1.85f).coerceIn(0.38f, 0.78f)
+
         try {
             for (y in 0 until height) {
                 if (y % 8 == 0) currentCoroutineContext().ensureActive()
@@ -113,17 +151,25 @@ internal object FlashIlluminationEngine {
                     val highlightGuard = 1f - smoothStep(0.58f, 0.93f, luma) * 0.94f
 
                     val faceRegion = faceWeight(normalizedX[x], ny, faces)
+                    // Project a broad flashlight cone from just outside the frame toward
+                    // the detected subject. A soft elliptical beam gives a central hotspot
+                    // and gradual penumbra instead of a uniform subject-wide exposure lift.
+                    val beamDx = (normalizedX[x] - subjectCenterX) / beamRadiusX
+                    val beamDy = (ny - subjectCenterY) / beamRadiusY
+                    val beamRadius = kotlin.math.sqrt(beamDx * beamDx + beamDy * beamDy)
+                    val beamProfile = 1f - smoothStep(0.58f, 1.42f, beamRadius)
+                    val beamContribution = 0.48f + beamProfile * 0.52f
                     // Direct flash prioritizes the face without creating a hard face-shaped mask.
-                    val facePriority = 1f + faceRegion * 0.48f
+                    val facePriority = 1f + faceRegion * 0.42f
                     val sceneNeed = maxOf(sceneUnderexposure * 0.78f, sceneShadowWeight * 0.86f)
-                    // A multiplicative linear-light lift preserves more local contrast than
-                    // adding the same grey veil to every subject pixel.
+                    // Multiplicative linear-light illumination, spatially shaped by the
+                    // virtual beam and attenuated in darker regions; no grey overlay.
                     val flashGain = (safeStrength * (
-                        0.20f +
-                            sceneNeed * 0.58f +
-                            shadowResponse * 0.24f +
-                            localUnderexposure * 0.16f
-                        ) * facePriority * highlightGuard).coerceIn(0f, 0.82f)
+                        0.16f +
+                            sceneNeed * 0.54f +
+                            shadowResponse * 0.22f +
+                            localUnderexposure * 0.14f
+                        ) * facePriority * beamContribution * highlightGuard).coerceIn(0f, 0.82f)
 
                     if (flashGain < 0.001f) {
                         outputRow[x] = pixel
