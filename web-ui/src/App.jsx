@@ -129,7 +129,7 @@ function IntelligenceColorPanel({ selected, onSelect, disabled }) {
 }
 
 function AppButton(props) {
-  return <button type="button" role={props.role} aria-selected={props["aria-selected"]} aria-pressed={props["aria-pressed"]} className={"app-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} disabled={props.disabled} aria-label={props["aria-label"]}>
+  return <button type="button" role={props.role} aria-selected={props["aria-selected"]} aria-pressed={props["aria-pressed"]} aria-expanded={props["aria-expanded"]} className={"app-button " + (props.className || "")} onClick={event => { try { if (window.OTDSLR && typeof window.OTDSLR.haptic === "function") window.OTDSLR.haptic(); } catch (_) {} if (props.onClick) props.onClick(event); }} disabled={props.disabled} aria-label={props["aria-label"]}>
     {props.children}
   </button>;
 }
@@ -193,6 +193,7 @@ function App() {
   const [toast, setToast] = useState("");
   const [debugOpen, setDebugOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openFeatureCategory, setOpenFeatureCategory] = useState("Editing & Looks");
   const [debugText, setDebugText] = useState("");
   const [bridgeReady, setBridgeReady] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -524,16 +525,40 @@ function App() {
     </section>
     <nav className="bottom-nav"  role="tablist" aria-label="Main sections">{["Edit","Looks","Relight","Export"].map((name,index) => <button key={name} role="tab" aria-selected={tab === name} className={"nav-item " + (tab === name ? "active" : "")} onClick={() => {pulseHaptic(); navigateTo(name);}}><span className="nav-symbol">{index === 0 ? "◫" : index === 1 ? "◈" : index === 2 ? "☼" : "↗"}</span><span>{name}</span></button>)}</nav>
     {menuOpen && <div className="modal-backdrop feature-backdrop" onClick={() => setMenuOpen(false)}>
-      <section className="feature-menu"  onClick={event => event.stopPropagation()}>
-        <div className="modal-head"><div><p className="eyebrow">OTDSLR · PHOTO LAB</p><h2>Features</h2></div><AppButton className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close"/></AppButton></div>
-        <p className="feature-intro">Everything you can do in your photo studio.</p>
-        <div className="feature-list">
-          <div className="feature-row"><span className="feature-icon"><Icon name="sparkle"/></span><span><b>One-tap photo processing</b><small>Apply a camera-inspired look to your photo.</small></span></div>
-          <div className="feature-row"><span className="feature-icon"><Icon name="photo"/></span><span><b>Gallery app picker</b><small>Choose images from gallery apps available on your device.</small></span></div>
-          <div className="feature-row"><span className="feature-icon">◈</span><span><b>AI camera profile matching</b><small>Hasselblad, Nikon Z9 and Leica profile variants are selected automatically when the photo suits them.</small></span></div>
-          <div className="feature-row"><span className="feature-icon">⌕</span><span><b>Photo preview controls</b><small>Pinch to zoom, double-tap to zoom and compare original with edited.</small></span></div>
-          <div className="feature-row"><span className="feature-icon"><Icon name="save"/></span><span><b>Save your result</b><small>Export JPEG images to Pictures / OTDSLR. Your original stays untouched.</small></span></div>
-          <div className="feature-row"><span className="feature-icon">⌁</span><span><b>Touch feedback</b><small>Native Android haptics on supported controls.</small></span></div>
+      <section className="feature-menu" onClick={event => event.stopPropagation()} aria-label="OTDSLR features menu">
+        <div className="modal-head feature-menu-head"><div><p className="eyebrow">OTDSLR · PHOTO LAB</p><h2>Features</h2><p className="feature-intro">Explore the tools in your photo studio.</p></div><AppButton className="icon-button" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close"/></AppButton></div>
+        <div className="feature-scroll-area">
+          <div className="feature-category">
+            <AppButton className={"feature-category-trigger " + (openFeatureCategory === "Editing & Looks" ? "expanded" : "")} aria-expanded={openFeatureCategory === "Editing & Looks"} onClick={() => setOpenFeatureCategory(value => value === "Editing & Looks" ? "" : "Editing & Looks")}><span><b>01</b><strong>Editing &amp; Looks</strong><small>Camera-inspired color and one-tap editing</small></span><i>{openFeatureCategory === "Editing & Looks" ? "−" : "+"}</i></AppButton>
+            {openFeatureCategory === "Editing & Looks" && <div className="feature-category-items">
+              <div className="feature-row"><span className="feature-icon"><Icon name="sparkle"/></span><span><b>One-tap photo processing</b><small>Apply a balanced camera-inspired look to your photo.</small></span></div>
+              <div className="feature-row"><span className="feature-icon">◈</span><span><b>Camera profile matching</b><small>Explore Leica-inspired profiles and automatic profile selection.</small></span></div>
+              <div className="feature-row"><span className="feature-icon">▧</span><span><b>Creative looks</b><small>Natural, Portrait, Night, Landscape, Monochrom, CCD, Flash and Y2K.</small></span></div>
+              <AppButton className="feature-link" onClick={() => {setMenuOpen(false);navigateTo("Looks");}}>Explore all looks <span>↗</span></AppButton>
+            </div>}
+          </div>
+          <div className="feature-category">
+            <AppButton className={"feature-category-trigger " + (openFeatureCategory === "AI & Lighting" ? "expanded" : "")} aria-expanded={openFeatureCategory === "AI & Lighting"} onClick={() => setOpenFeatureCategory(value => value === "AI & Lighting" ? "" : "AI & Lighting")}><span><b>02</b><strong>AI &amp; Lighting</strong><small>Intelligent scene and light adjustments</small></span><i>{openFeatureCategory === "AI & Lighting" ? "−" : "+"}</i></AppButton>
+            {openFeatureCategory === "AI & Lighting" && <div className="feature-category-items">
+              <div className="feature-row"><span className="feature-icon"><Icon name="sparkle"/></span><span><b>AI Auto Relight</b><small>Balance subject lighting while preserving the atmosphere of the scene.</small></span></div>
+              <div className="feature-row"><span className="feature-icon">◉</span><span><b>Adaptive processing</b><small>Analyze brightness, color and scene content before applying a look.</small></span></div>
+            </div>}
+          </div>
+          <div className="feature-category">
+            <AppButton className={"feature-category-trigger " + (openFeatureCategory === "Preview & Controls" ? "expanded" : "")} aria-expanded={openFeatureCategory === "Preview & Controls"} onClick={() => setOpenFeatureCategory(value => value === "Preview & Controls" ? "" : "Preview & Controls")}><span><b>03</b><strong>Preview &amp; Controls</strong><small>Review and navigate your photo</small></span><i>{openFeatureCategory === "Preview & Controls" ? "−" : "+"}</i></AppButton>
+            {openFeatureCategory === "Preview & Controls" && <div className="feature-category-items">
+              <div className="feature-row"><span className="feature-icon"><Icon name="photo"/></span><span><b>Gallery app picker</b><small>Choose images from gallery apps available on your device.</small></span></div>
+              <div className="feature-row"><span className="feature-icon">⌕</span><span><b>Photo preview controls</b><small>Pinch or double-tap to zoom and compare Before / After.</small></span></div>
+              <div className="feature-row"><span className="feature-icon">⌁</span><span><b>Touch feedback</b><small>Native Android haptics on supported controls.</small></span></div>
+            </div>}
+          </div>
+          <div className="feature-category">
+            <AppButton className={"feature-category-trigger " + (openFeatureCategory === "Export & Device" ? "expanded" : "")} aria-expanded={openFeatureCategory === "Export & Device"} onClick={() => setOpenFeatureCategory(value => value === "Export & Device" ? "" : "Export & Device")}><span><b>04</b><strong>Export &amp; Device</strong><small>Save results and inspect diagnostics</small></span><i>{openFeatureCategory === "Export & Device" ? "−" : "+"}</i></AppButton>
+            {openFeatureCategory === "Export & Device" && <div className="feature-category-items">
+              <div className="feature-row"><span className="feature-icon"><Icon name="save"/></span><span><b>Save your result</b><small>Export JPEG images to Pictures / OTDSLR. Your original stays untouched.</small></span></div>
+              <div className="feature-row"><span className="feature-icon">⌘</span><span><b>Device connection</b><small>Use supported native Android features and haptic feedback.</small></span></div>
+            </div>}
+          </div>
         </div>
         <div className="feature-actions">
           <AppButton className="secondary-action" onClick={() => {setMenuOpen(false);navigateTo("Looks");}}>Explore looks</AppButton>
