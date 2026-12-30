@@ -350,6 +350,13 @@ object SubjectRelight {
         }
         val mask = cached.first
         val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
+        // Harsh Flash must never fall back to an oval/guessed subject region.
+        // If person segmentation is unavailable, fail safely instead of
+        // lighting arbitrary central pixels or darkening the whole background.
+        if (directFlash && (mask == null || scene.subjectCoverage < 0.015f)) {
+            if (working !== source && !working.isRecycled) working.recycle()
+            return null
+        }
         val maskWidth = mask?.width ?: 0
         val maskHeight = mask?.height ?: 0
         var subjectX = 0.5f
@@ -536,7 +543,7 @@ object SubjectRelight {
             }
             output.setPixels(outputTile, 0, working.width, 0, tileTop, working.width, tileRows)
         }
-        if (mask != null && mask.values.isNotEmpty()) {
+        if (!directFlash && mask != null && mask.values.isNotEmpty()) {
             applySubtleBackgroundDefocus(output, mask, amount)
         }
         if (working !== source) working.recycle()
