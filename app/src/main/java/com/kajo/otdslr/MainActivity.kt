@@ -44,6 +44,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -55,6 +57,11 @@ import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // All work that reads the currently selected photo is a child of this job.
+    // Switching photos cancels and joins it before any source bitmap is released.
+    private var photoWorkJob = SupervisorJob(scope.coroutineContext[Job])
+    private val photoScope: CoroutineScope
+        get() = CoroutineScope(scope.coroutineContext + photoWorkJob)
     private var webView: WebView? = null
     // Keep the JavaScript interface strongly referenced for the WebView lifetime.
     private val nativeBridge = NativeBridge()
@@ -97,21 +104,16 @@ class MainActivity : ComponentActivity() {
         scope.launch {
             dispatch("onBusy", JSONObject().put("busy", true).toString())
             try {
+                // Do not recycle or replace a source bitmap while an edit, relight,
+                // preview encode, or export is still reading it.
+                photoWorkJob.cancelAndJoin()
+                photoWorkJob = SupervisorJob(scope.coroutineContext[Job])
                 val decoded = withContext(Dispatchers.IO) { decodePhoto(uri) }
                 logDebug("PHOTO_DECODE", if (decoded == null) "Decode failed" else "Decoded ${decoded.width}x${decoded.height}")
                 if (decoded == null) {
                     dispatch("onError", JSONObject().put("message", "Couldn't open this photo. Try another image.").toString())
                 } else {
-                    relightJob?.cancel()
-                    relightJob = null
-                    originalBitmap?.recycle()
-                    editedBitmap?.recycle()
-                    presetBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
-                    presetBaseBitmap = null
-                    relightBitmap?.recycle()
-                    relightBitmap = null
-                    relightBaseBitmap?.takeIf { it !== originalBitmap && it !== editedBitmap && !it.isRecycled }?.recycle()
-                    relightBaseBitmap = null
+                    releasePhotoBitmaps()
                     originalBitmap = decoded
                     originalPhotoUri = uri
                     val sourceBounds = withContext(Dispatchers.IO) { readPhotoDimensions(uri) }
@@ -302,8 +304,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         logDebug("LIFECYCLE", "MainActivity onDestroy")
         pageReady.set(false)
-        relightJob?.cancel()
-        relightJob = null
         reactReady.value = false
         webView?.apply {
             removeJavascriptInterface("OTDSLR")
@@ -311,14 +311,31 @@ class MainActivity : ComponentActivity() {
             destroy()
         }
         webView = null
-        originalBitmap?.recycle()
-        editedBitmap?.recycle()
-        presetBaseBitmap?.takeIf { it !== editedBitmap && !it.isRecycled }?.recycle()
-        relightBitmap?.recycle()
-        relightBaseBitmap?.recycle()
+        // Cancel first, then release image memory only after all child work has
+        // completed; synchronous native pixel loops may finish before observing cancel.
+        scope.coroutineContext[Job]?.invokeOnCompletion { releasePhotoBitmaps() }
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun releasePhotoBitmaps() {
+        val owned = arrayOf(originalBitmap, editedBitmap, presetBaseBitmap, relightBitmap, relightBaseBitmap)
+        owned.forEachIndexed { index, bitmap ->
+            if (bitmap != null && owned.take(index).none { it === bitmap } && !bitmap.isRecycled) {
+                runCatching { bitmap.recycle() }
+            }
+        }
         originalBitmap = null
         editedBitmap = null
-        super.onDestroy()
+        presetBaseBitmap = null
+        relightBitmap = null
+        relightBaseBitmap = null
+        originalPhotoUri = null
+        originalSourceWidth = 0
+        originalSourceHeight = 0
+        lastRelightRequest = null
+        editedLookName = "Original"
+        editedIntelligenceColorMode = null
     }
 
     private inner class NativeBridge {
@@ -358,7 +375,7 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun applyPhoto(look: String) {
             relightJob?.cancel()
-            scope.launch {
+            photoScope.launch {
                 val source = originalBitmap
                 if (source == null) {
                     dispatch("onError", JSONObject().put("message", "Choose a photo first.").toString())
@@ -453,7 +470,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
             val requestId = synchronized(this@MainActivity) { ++intelligenceColorRequestId }
-            scope.launch {
+            photoScope.launch {
                 val base = presetBaseBitmap
                 if (base == null || base.isRecycled) return@launch
                 try {
@@ -484,7 +501,7 @@ class MainActivity : ComponentActivity() {
                 dispatch("onRelightAnalysisError", JSONObject().put("message", "Choose a photo before analysis.").toString())
                 return
             }
-            scope.launch {
+            photoScope.launch {
                 try {
                     logDebug("RELIGHT_ANALYSIS", "Starting explicit subject and spatial-light analysis for ${source.width}x${source.height}")
                     // Re-run segmentation on demand. The cache is swapped only after
@@ -525,7 +542,7 @@ class MainActivity : ComponentActivity() {
                 dispatch("onError", JSONObject().put("message", "Choose a photo before using Auto Relight.").toString())
                 return
             }
-            scope.launch {
+            photoScope.launch {
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
                     logDebug("RELIGHT_AUTO", "Starting isolated, restrained one-tap fill-light render")
@@ -583,7 +600,7 @@ class MainActivity : ComponentActivity() {
                 pendingRelightRequest = RelightRequest(strength.coerceIn(0f, 1f), previewOnly, lightX.coerceIn(0.05f, 0.95f), lightY.coerceIn(0.07f, 0.93f), softness.coerceIn(0f, 1f), falloff.coerceIn(0f, 1f), ambient.coerceIn(0f, 1f))
                 if (!previewOnly) lastRelightRequest = pendingRelightRequest
                 if (relightJob?.isActive == true) return
-                relightJob = scope.launch { drainRelightRequests() }
+                relightJob = photoScope.launch { drainRelightRequests() }
             }
         }
 
@@ -646,7 +663,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun savePhoto(target: String = "edit", upscaleTo16Mp: Boolean = false, hdEnchantmentEnabled: Boolean = false) {
-            scope.launch {
+            photoScope.launch {
                 val uri = originalPhotoUri
                 val previewBitmap = if (target == "relight") relightBitmap ?: originalBitmap else editedBitmap ?: originalBitmap
                 if (previewBitmap == null) {
@@ -756,7 +773,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface fun getExportInfo(target: String = "edit") {
-            scope.launch {
+            photoScope.launch {
                 val bitmap = if (target == "relight") relightBitmap ?: originalBitmap
                     else editedBitmap ?: originalBitmap
                 if (bitmap == null || bitmap.isRecycled) return@launch
