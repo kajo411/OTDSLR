@@ -45,8 +45,10 @@ internal object NeuralDepthEstimator {
             } catch (_: Exception) {
                 try { delegate?.close() } catch (_: Exception) {}
                 delegate = null
-                options.setUseXNNPACK(false)
-                interpreter = Interpreter(model, options)
+                // Use a clean CPU options instance: the failed GPU delegate must
+                // not remain attached to the fallback interpreter configuration.
+                val cpuOptions = Interpreter.Options().setNumThreads(2).setUseXNNPACK(false)
+                interpreter = Interpreter(model, cpuOptions)
             }
 
             val input = ByteBuffer.allocateDirect(INPUT_SIZE * INPUT_SIZE * 3 * 4)
