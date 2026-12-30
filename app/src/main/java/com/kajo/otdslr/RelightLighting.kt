@@ -2,6 +2,8 @@ package com.kajo.otdslr
 
 import kotlin.math.exp
 import kotlin.math.sqrt
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Spatial relighting approximation with independent subject/background response.
@@ -13,6 +15,18 @@ import kotlin.math.sqrt
  * provider can replace these estimates without changing the renderer.
  */
 internal object RelightLighting {
+    private const val LINEAR_LUT_MAX = 4096
+    private val SRGB_TO_LINEAR = FloatArray(256) { index ->
+        val value = index / 255f
+        if (value <= 0.04045f) value / 12.92f
+        else (((value + 0.055f) / 1.055f).toDouble().pow(2.4)).toFloat()
+    }
+    private val LINEAR_TO_SRGB = IntArray(LINEAR_LUT_MAX + 1) { index ->
+        val value = index.toFloat() / LINEAR_LUT_MAX
+        val srgb = if (value <= 0.0031308f) value * 12.92f
+        else (1.055 * value.toDouble().pow(1.0 / 2.4) - 0.055).toFloat()
+        (srgb * 255f).roundToInt().coerceIn(0, 255)
+    }
     fun shade(
         x: Float,
         y: Float,
@@ -27,6 +41,8 @@ internal object RelightLighting {
         softness: Float,
         falloff: Float,
         ambientBalance: Float,
+        backgroundDimAmount: Float = 0.065f,
+        directFlash: Boolean = false,
         red: Float,
         green: Float,
         blue: Float,
@@ -63,26 +79,65 @@ internal object RelightLighting {
         val ambient = 0.008f + ambientBalance * 0.025f + localNeed * 0.035f
         val directional = subject * (key * keyDiffuse + fill * fillDiffuse + rim * rimDiffuse * 0.35f)
         val spill = background * (key * 0.012f + fill * 0.008f)
+        // A direct on-camera flash is close to the lens axis. Unlike a studio
+        // key light, its illumination across a portrait is broad and nearly
+        // frontal; model it as a neutral flash contribution in linear light.
+        // The subject matte gates the flash, while a luminance roll-off protects
+        // already-bright skin, white clothing and specular highlights.
+        if (directFlash) {
+            // Adaptive subject-aware flash; no generative face replacement.
+            val highlightGuard = 1f - smoothRange(0.56f, 0.90f, luminance) * 0.92f
+            val shadowLift = 0.58f + shadowWeight * 0.42f
+            val localNeed = (0.50f - localLuminance).coerceIn(0f, 0.34f)
+            val energy = (strength.coerceIn(0f, 1f) *
+                (0.018f + shadowLift * 0.050f + localNeed * 0.018f) *
+                highlightGuard).coerceIn(0f, 0.062f)
+            val shape = (1f - gradientX * 0.10f - gradientY * 0.08f).coerceIn(0.94f, 1.06f)
+            val lr = SRGB_TO_LINEAR[red.toInt().coerceIn(0, 255)]
+            val lg = SRGB_TO_LINEAR[green.toInt().coerceIn(0, 255)]
+            val lb = SRGB_TO_LINEAR[blue.toInt().coerceIn(0, 255)]
+            val litR = (lr + energy * shape).coerceIn(0f, 1f)
+            val litG = (lg + energy * shape * 0.985f).coerceIn(0f, 1f)
+            val litB = (lb + energy * shape * 0.955f).coerceIn(0f, 1f)
+            // Leica-inspired tone: warm controlled highlights and cool restrained shadows.
+            val highlightTone = smoothRange(0.40f, 0.86f, luminance) * highlightGuard
+            val shadowTone = (1f - smoothRange(0.16f, 0.56f, luminance)) * 0.45f
+            val warm = highlightTone * energy * 0.20f
+            val cool = shadowTone * 0.0022f
+            val gradedR = (litR + warm * 0.72f - cool * 0.18f).coerceIn(0f, 1f)
+            val gradedG = (litG + warm * 0.18f).coerceIn(0f, 1f)
+            val gradedB = (litB - warm * 0.30f + cool).coerceIn(0f, 1f)
+            val outR = LINEAR_TO_SRGB[(gradedR * LINEAR_LUT_MAX).roundToInt()]
+            val outG = LINEAR_TO_SRGB[(gradedG * LINEAR_LUT_MAX).roundToInt()]
+            val outB = LINEAR_TO_SRGB[(gradedB * LINEAR_LUT_MAX).roundToInt()]
+            val blend = subject.coerceIn(0f, 1f)
+            output[0] = (red + (outR - red) * blend).coerceIn(0f, 255f)
+            output[1] = (green + (outG - green) * blend).coerceIn(0f, 255f)
+            output[2] = (blue + (outB - blue) * blend).coerceIn(0f, 255f)
+            return
+        }
+
+        val backgroundBrightness = smoothRange(0.14f, 0.72f, localLuminance)
+        val backgroundShadowGuard = smoothRange(0.055f, 0.24f, luminance)
+        val backgroundHighlightGuard = 1f - smoothRange(0.78f, 0.98f, luminance) * 0.72f
+        val dimRequest = backgroundDimAmount.coerceIn(0f, 0.50f)
+        val backgroundDim = (background * dimRequest * backgroundBrightness *
+            backgroundShadowGuard * backgroundHighlightGuard *
+            (0.72f + strength.coerceIn(0f, 1f) * 0.28f))
+            .coerceIn(0f, dimRequest)
+        val backgroundGain = 1f - backgroundDim
+
         val energy = (strength * (directional + spill + ambient * subject) *
             (0.18f + shadowWeight * 0.82f) * highlightProtection).coerceIn(0f, 0.22f)
-
-        // Subtle ambient pull-down creates the subject/background separation
-        // of a balanced fill-flash exposure. It only affects confident
-        // background pixels and brighter ambient regions; dark backgrounds
-        // and the subject mask are protected to avoid crushed shadows/halos.
-        val backgroundBrightness = smoothRange(0.28f, 0.76f, localLuminance)
-        val backgroundHighlightGuard = 1f - smoothRange(0.72f, 0.96f, luminance) * 0.55f
-        val backgroundDim = (background * strength * backgroundBrightness *
-            backgroundHighlightGuard * (0.035f + ambientBalance * 0.045f))
-            .coerceIn(0f, 0.065f)
-
         val warmKey = key * keyDiffuse * subject * strength * 0.012f
         val coolRim = rim * rimDiffuse * subject * strength * 0.006f
         val gain = 1f + energy
-        val backgroundGain = 1f - backgroundDim
-        output[0] = (red * gain * (subject + background * backgroundGain) + red * warmKey - red * coolRim * 0.20f).coerceIn(0f, 255f)
-        output[1] = (green * gain * (subject + background * backgroundGain) + green * warmKey * 0.36f + green * coolRim * 0.06f).coerceIn(0f, 255f)
-        output[2] = (blue * gain * (subject + background * backgroundGain) - blue * warmKey * 0.24f + blue * coolRim).coerceIn(0f, 255f)
+        val subjectRed = red * gain + red * warmKey - red * coolRim * 0.20f
+        val subjectGreen = green * gain + green * warmKey * 0.36f + green * coolRim * 0.06f
+        val subjectBlue = blue * gain - blue * warmKey * 0.24f + blue * coolRim
+        output[0] = (subjectRed * subject + red * background * backgroundGain).coerceIn(0f, 255f)
+        output[1] = (subjectGreen * subject + green * background * backgroundGain).coerceIn(0f, 255f)
+        output[2] = (subjectBlue * subject + blue * background * backgroundGain).coerceIn(0f, 255f)
     }
 
     private fun pointLight(x: Float, y: Float, lx: Float, ly: Float, radius: Float, falloff: Float): Float {

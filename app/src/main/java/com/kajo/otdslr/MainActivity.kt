@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
     private var relightBaseBitmap: Bitmap? = null
     private var relightJob: Job? = null
     private val relightRequestLock = Any()
-    private data class RelightRequest(val strength: Float, val previewOnly: Boolean, val lightX: Float, val lightY: Float, val softness: Float, val falloff: Float, val ambient: Float)
+    private data class RelightRequest(val strength: Float, val previewOnly: Boolean, val lightX: Float, val lightY: Float, val softness: Float, val falloff: Float, val ambient: Float, val backgroundDim: Float = 0.065f, val directFlash: Boolean = false)
     private var pendingRelightRequest: RelightRequest? = null
     private val pageReady = AtomicBoolean(false)
     private val reactReady = mutableStateOf(false)
@@ -535,34 +535,40 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 dispatch("onBusy", JSONObject().put("busy", true).toString())
                 try {
-                    logDebug("RELIGHT_AUTO", "Starting isolated, restrained one-tap fill-light render")
+                    logDebug("RELIGHT_AUTO", "Starting adaptive Harsh Flash render")
+                    val isHarshFlash = mode.equals("harshflash", ignoreCase = true) || mode.equals("strong", ignoreCase = true)
+                    val isDirectFlash = isHarshFlash
                     val result = withContext(Dispatchers.Default) {
                         SubjectRelight.prepare(source, forceReanalyze = true)
                         val settings = SubjectRelight.autoSettings(source)
                         // Each mode is a complete lighting recipe: intensity and
                         // advanced light shaping are tuned together.
-                        val profile = when (mode.lowercase()) {
-                            "soft" -> Triple(0.42f, 0.94f, 0.22f) to 0.30f
-                            "strong" -> Triple(0.78f, 0.78f, 0.40f) to 0.38f
+                        // Harsh Flash uses adaptive subject-aware illumination with restrained ambient preservation.
+                        val profile = when {
+                            mode.equals("soft", ignoreCase = true) -> Triple(0.42f, 0.94f, 0.22f) to 0.30f
                             else -> Triple(0.56f, 0.88f, 0.30f) to 0.32f
                         }
-                        val tunedStrength = (settings.strength * profile.first.first).coerceIn(0f, 0.42f)
-                        val tunedSoftness = (settings.softness * 0.58f +
-                            profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
-                        val tunedFalloff = (settings.falloff * 0.58f +
-                            profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
-                        val tunedAmbient = (settings.ambientBalance * 0.58f +
-                            profile.second * 0.42f).coerceIn(0.18f, 0.62f)
-                        val bitmap = if (settings.shouldApply) {
+                        val tunedStrength = if (isHarshFlash) (settings.strength * 0.78f).coerceIn(0.28f, 0.58f)
+                            else (settings.strength * profile.first.first).coerceIn(0f, 0.42f)
+                        val tunedSoftness = if (isHarshFlash) 0.84f else
+                            (settings.softness * 0.58f + profile.first.second * 0.42f).coerceIn(0.58f, 0.96f)
+                        val tunedFalloff = if (isHarshFlash) 0.38f else
+                            (settings.falloff * 0.58f + profile.first.third * 0.42f).coerceIn(0.12f, 0.82f)
+                        val tunedAmbient = if (isHarshFlash) 0.42f else
+                            (settings.ambientBalance * 0.58f + profile.second * 0.42f).coerceIn(0.18f, 0.62f)
+                        val shouldRender = settings.shouldApply || isHarshFlash
+                        val backgroundDim = if (isHarshFlash) 0.025f else 0.065f
+                        val bitmap = if (shouldRender) {
                             SubjectRelight.apply(source, source, tunedStrength, null,
                                 settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
-                                tunedAmbient) ?: throw IllegalStateException("AI Relight could not render this photo.")
+                                tunedAmbient, backgroundDim, isDirectFlash)
+                                ?: throw IllegalStateException("Harsh Flash could not render this photo.")
                         } else {
                             source.copy(Bitmap.Config.ARGB_8888, false)
                                 ?: throw IllegalStateException("Could not preserve the original photo.")
                         }
-                        lastRelightRequest = RelightRequest(tunedStrength, false, settings.lightX, settings.lightY, tunedSoftness, tunedFalloff, tunedAmbient)
-                        Triple(bitmap, if (settings.shouldApply) tunedStrength else 0f, settings.shouldApply)
+                        lastRelightRequest = RelightRequest(tunedStrength, false, settings.lightX, settings.lightY, tunedSoftness, tunedFalloff, tunedAmbient, backgroundDim, isDirectFlash)
+                        Triple(bitmap, if (shouldRender) tunedStrength else 0f, shouldRender)
                     }
                     if (source !== originalBitmap || source.isRecycled) {
                         result.first.recycle()
@@ -572,9 +578,10 @@ class MainActivity : ComponentActivity() {
                     relightBitmap = result.first
                     val preview = withContext(Dispatchers.IO) { bitmapDataUrl(result.first, 2048, 92) }
                     dispatch("onRelightApplied", JSONObject().put("dataUrl", preview)
-                        .put("look", "AI Auto Relight").put("strength", result.second).put("changed", result.third)
+                        .put("look", if (isHarshFlash) "Harsh Flash" else "AI Auto Relight")
+                        .put("strength", result.second).put("changed", result.third)
                         .put("width", result.first.width).put("height", result.first.height).toString())
-                    logDebug("RELIGHT_AUTO", "AI fill-light completed; strength=" + result.second)
+                    logDebug("RELIGHT_AUTO", "Harsh Flash completed; strength=" + result.second)
                 } catch (error: Exception) {
                     logDebug("RELIGHT_AUTO_ERROR", error.javaClass.simpleName + ": " + error.message)
                     dispatch("onError", JSONObject().put("message", error.message ?: "AI Relight failed.").toString())
@@ -613,7 +620,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val result = withContext(Dispatchers.Default) {
                         // Always render from the original, never from a preset or prior preview.
-                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient)
+                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim, request.directFlash)
                     }
                     if (result != null) {
                         // Drop obsolete renders before JPEG encoding when the slider has moved on.
@@ -676,7 +683,7 @@ class MainActivity : ComponentActivity() {
                                     dispatch("onProgress", JSONObject().put("progress", 0.28).put("detail", "Rebuilding subject lighting").toString())
                                     withContext(Dispatchers.Default) {
                                         SubjectRelight.apply(fullSource, fullSource, request.strength, null,
-                                            request.lightX, request.lightY, request.softness, request.falloff, request.ambient)
+                                            request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim, request.directFlash, )
                                     } ?: throw IllegalStateException("Full-resolution Relight could not be rendered.")
                                 }
                                 editedBitmap != null -> {
@@ -776,7 +783,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val preset = when {
-                        target == "relight" && relightBitmap != null -> "AI Auto Relight"
+                        target == "relight" && relightBitmap != null ->
+                            if (lastRelightRequest?.directFlash == true) "Harsh Flash" else "AI Auto Relight"
                         target != "relight" && editedBitmap != null -> editedLookName
                         else -> "Original"
                     }
