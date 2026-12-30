@@ -559,7 +559,7 @@ class MainActivity : ComponentActivity() {
                         val shouldRender = settings.shouldApply || isHarshFlash
                         val backgroundDim = if (isHarshFlash) 0f else 0.065f
                         val bitmap = if (shouldRender) {
-                            SubjectRelight.apply(source, source, tunedStrength, null,
+                            SubjectRelight.apply(applicationContext, source, source, tunedStrength, null,
                                 settings.lightX, settings.lightY, tunedSoftness, tunedFalloff,
                                 tunedAmbient, backgroundDim, isDirectFlash)
                                 ?: throw IllegalStateException("Harsh Flash could not render this photo.")
@@ -620,7 +620,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val result = withContext(Dispatchers.Default) {
                         // Always render from the original, never from a preset or prior preview.
-                        SubjectRelight.apply(source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim, request.directFlash)
+                        SubjectRelight.apply(applicationContext, source, source, strength, if (previewOnly) 640 else null, request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim, request.directFlash)
                     }
                     if (result != null) {
                         // Drop obsolete renders before JPEG encoding when the slider has moved on.
@@ -682,7 +682,7 @@ class MainActivity : ComponentActivity() {
                                         ?: throw IllegalStateException("Apply Relight again before exporting its full-resolution result.")
                                     dispatch("onProgress", JSONObject().put("progress", 0.28).put("detail", "Rebuilding subject lighting").toString())
                                     withContext(Dispatchers.Default) {
-                                        SubjectRelight.apply(fullSource, fullSource, request.strength, null,
+                                        SubjectRelight.apply(applicationContext, fullSource, fullSource, request.strength, null,
                                             request.lightX, request.lightY, request.softness, request.falloff, request.ambient, request.backgroundDim, request.directFlash, )
                                     } ?: throw IllegalStateException("Full-resolution Relight could not be rendered.")
                                 }
