@@ -48,6 +48,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.exifinterface:exifinterface:1.4.0")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    // Play Services-delivered face model keeps the APK lean; the face guide is optional at runtime.
+    implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("com.google.mlkit:image-labeling:17.0.9")
 
