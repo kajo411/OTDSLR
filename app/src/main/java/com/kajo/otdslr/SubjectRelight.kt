@@ -5,6 +5,8 @@ import android.graphics.Color
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -15,7 +17,6 @@ import kotlin.coroutines.resume
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.roundToInt
-import kotlin.math.pow
 
 /**
  * Local DSLR-style on-camera fill-flash simulation.
@@ -25,6 +26,7 @@ object SubjectRelight {
     private val cacheLock = Any()
     private var cachedSource = WeakReference<Bitmap>(null)
     private var cachedMask: MaskData? = null
+    private var cachedFaces: List<FaceRegion>? = null
     private var cachedScene: SceneProfile? = null
 
     data class AutoSettings(
@@ -34,6 +36,8 @@ object SubjectRelight {
     )
 
     private data class MaskData(val width: Int, val height: Int, val values: FloatArray)
+    /** Normalized face bounds from ML Kit; used only as a soft regional light guide. */
+    private data class FaceRegion(val centerX: Float, val centerY: Float, val halfWidth: Float, val halfHeight: Float)
     private data class SceneProfile(
         val averageLuma: Float,
         val shadowRatio: Float,
@@ -57,18 +61,20 @@ object SubjectRelight {
      */
     suspend fun prepare(source: Bitmap, forceReanalyze: Boolean = false) {
         val cached = synchronized(cacheLock) {
-            cachedSource.get() === source && cachedScene != null && cachedMask != null
+            cachedSource.get() === source && cachedScene != null && cachedMask != null && cachedFaces != null
         }
         if (!cached || forceReanalyze) {
             // Build the replacement off-cache. A failed re-analysis never destroys
             // the last usable mask/profile shown to the editor.
             val detected = detectPerson(source)
+            val faces = detectFaces(source)
             val scene = analyzeScene(source, detected)
             currentCoroutineContext().ensureActive()
             synchronized(cacheLock) {
                 if (!source.isRecycled) {
                     cachedSource = WeakReference(source)
                     cachedMask = detected
+                    cachedFaces = faces
                     cachedScene = scene
                 }
             }
@@ -347,9 +353,10 @@ object SubjectRelight {
 
         prepare(source)
         val cached = synchronized(cacheLock) {
-            if (cachedSource.get() === source) cachedMask to cachedScene else null to null
+            if (cachedSource.get() === source) Triple(cachedMask, cachedScene, cachedFaces) else Triple(null, null, null)
         }
         val mask = cached.first
+        val faces = cached.third.orEmpty()
         val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
         // Harsh Flash must never fall back to an oval/guessed subject region.
         // If person segmentation is unavailable, fail safely instead of
@@ -521,6 +528,7 @@ object SubjectRelight {
                         gradientX = gradientX,
                         gradientY = gradientY,
                         subjectMask = person,
+                        faceMask = faceConfidence(normalizedX[x], ny, faces),
                         strength = amount,
                         keyX = lightCenterX,
                         keyY = lightCenterY,
@@ -544,11 +552,6 @@ object SubjectRelight {
             }
             output.setPixels(outputTile, 0, working.width, 0, tileTop, working.width, tileRows)
         }
-        if (directFlash) {
-            // Compact-camera flash finish: scene-adaptive exposure, punchy contrast,
-            // highlight roll-off, lifted shadows/blacks, neutral-cool WB and fine grain.
-            applyHarshFlashFinish(output, scene.subjectLuma, scene.subjectShadowRatio)
-        }
         if (!directFlash && mask != null && mask.values.isNotEmpty()) {
             applySubtleBackgroundDefocus(output, mask, amount)
         }
@@ -556,81 +559,6 @@ object SubjectRelight {
         return output
     }
 
-
-    /**
-     * Harsh Flash finishing stack. All values are bounded and scene-adaptive:
-     * +0.40..+1.10 EV, contrast +10..+25%, restrained highlight recovery,
-     * shadow/black lift, near-neutral cool balance and fine compact-camera grain.
-     */
-    private fun applyHarshFlashFinish(bitmap: Bitmap, subjectLuma: Float, subjectShadowRatio: Float) {
-        val width = bitmap.width
-        val height = bitmap.height
-        val pixels = IntArray(width * height)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-
-        val underexposure = ((0.58f - subjectLuma) / 0.42f).coerceIn(0f, 1f)
-        val exposureEv = (0.40f + underexposure * 0.70f).coerceIn(0.40f, 1.10f)
-        val exposureGain = 2.0.pow(exposureEv.toDouble()).toFloat()
-        val contrast = (1.10f + subjectShadowRatio.coerceIn(0f, 0.60f) * 0.25f).coerceIn(1.10f, 1.25f)
-        val shadowLift = (0.10f + subjectShadowRatio.coerceIn(0f, 0.60f) * 0.12f).coerceIn(0.10f, 0.17f)
-        val grainAmplitude = 1.15f // subtle 10-20/100 equivalent, in 8-bit pixel levels
-
-        for (y in 0 until height) {
-            val row = y * width
-            for (x in 0 until width) {
-                val index = row + x
-                val color = pixels[index]
-                val r0 = Color.red(color).toFloat() / 255f
-                val g0 = Color.green(color).toFloat() / 255f
-                val b0 = Color.blue(color).toFloat() / 255f
-                val luma0 = 0.2126f * r0 + 0.7152f * g0 + 0.0722f * b0
-
-                var r = r0 * exposureGain
-                var g = g0 * exposureGain
-                var b = b0 * exposureGain
-                val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
-
-                // Lift shadows progressively; preserve the deepest blacks instead of flattening the frame.
-                val shadowWeight = (1f - ((luma0 - 0.035f) / 0.52f).coerceIn(0f, 1f))
-                val lift = shadowLift * shadowWeight * (0.55f + 0.45f * shadowWeight)
-                r += lift
-                g += lift
-                b += lift
-
-                // Mild S-curve contrast, followed by a soft shoulder for bright skin/specular areas.
-                r = ((r - 0.45f) * contrast + 0.45f).coerceAtLeast(0f)
-                g = ((g - 0.45f) * contrast + 0.45f).coerceAtLeast(0f)
-                b = ((b - 0.45f) * contrast + 0.45f).coerceAtLeast(0f)
-                val highlight = ((luma - 0.68f) / 0.30f).coerceIn(0f, 1f)
-                val shoulder = 1f - highlight * 0.16f
-                r = (r * shoulder).coerceIn(0f, 1f)
-                g = (g * shoulder).coerceIn(0f, 1f)
-                b = (b * shoulder).coerceIn(0f, 1f)
-
-                // Neutral-to-slightly-cool flash white balance; restrained Leica warmth remains in the relight stage.
-                r *= 0.998f
-                b *= 1.006f
-
-                // Stable fine luminance grain (no frame-to-frame flicker), gently reduced in highlights.
-                var hash = x * 374761393 + y * 668265263
-                hash = (hash xor (hash ushr 13)) * 1274126177
-                hash = hash xor (hash ushr 16)
-                val noise = (((hash ushr 8) and 0xFFFF) / 32767.5f - 1f) *
-                    grainAmplitude * (1f - highlight * 0.55f) / 255f
-                r = (r + noise).coerceIn(0f, 1f)
-                g = (g + noise).coerceIn(0f, 1f)
-                b = (b + noise).coerceIn(0f, 1f)
-
-                pixels[index] = Color.argb(
-                    Color.alpha(color),
-                    (r * 255f).roundToInt().coerceIn(0, 255),
-                    (g * 255f).roundToInt().coerceIn(0, 255),
-                    (b * 255f).roundToInt().coerceIn(0, 255)
-                )
-            }
-        }
-        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
-    }
 
     /**
      * Restrained Nikon-inspired shallow-DOF approximation.
@@ -786,6 +714,74 @@ object SubjectRelight {
                 }
                 channel[y * width + x] = sum / diameter
             }
+        }
+    }
+
+    private fun faceConfidence(x: Float, y: Float, faces: List<FaceRegion>): Float {
+        var best = 0f
+        for (face in faces) {
+            val dx = (x - face.centerX) / face.halfWidth.coerceAtLeast(0.001f)
+            val dy = (y - face.centerY) / face.halfHeight.coerceAtLeast(0.001f)
+            val distance = dx * dx + dy * dy
+            best = maxOf(best, 1f - smoothStep(0.72f, 1.12f, distance))
+        }
+        return best.coerceIn(0f, 1f)
+    }
+
+    /** Face bounds are optional: person relighting still works if Play Services has not downloaded the face model. */
+    private suspend fun detectFaces(source: Bitmap): List<FaceRegion> {
+        val maxSide = 1024
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))
+        val input = if (scale < 1f) Bitmap.createScaledBitmap(
+            source,
+            (source.width * scale).roundToInt().coerceAtLeast(1),
+            (source.height * scale).roundToInt().coerceAtLeast(1),
+            true
+        ) else source
+        val options = FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
+            .setContourMode(FaceDetectorOptions.CONTOUR_MODE_NONE)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
+            .build()
+        val detector = FaceDetection.getClient(options)
+        val closed = AtomicBoolean(false)
+        fun closeDetector() { if (closed.compareAndSet(false, true)) detector.close() }
+        return try {
+            suspendCancellableCoroutine { continuation ->
+                continuation.invokeOnCancellation { closeDetector() }
+                detector.process(InputImage.fromBitmap(input, 0))
+                    .addOnSuccessListener { results ->
+                        try {
+                            val regions = results.mapNotNull { face ->
+                                val bounds = face.boundingBox
+                                val cx = bounds.exactCenterX() / input.width.toFloat()
+                                val cy = bounds.exactCenterY() / input.height.toFloat()
+                                val hw = bounds.width() / input.width.toFloat() * 0.62f
+                                val hh = bounds.height() / input.height.toFloat() * 0.66f
+                                if (hw <= 0f || hh <= 0f) null else FaceRegion(
+                                    cx.coerceIn(0f, 1f), cy.coerceIn(0f, 1f),
+                                    hw.coerceIn(0.01f, 0.30f), hh.coerceIn(0.01f, 0.36f)
+                                )
+                            }
+                            if (continuation.isActive) continuation.resume(regions)
+                        } catch (_: Exception) {
+                            if (continuation.isActive) continuation.resume(emptyList())
+                        } finally {
+                            closeDetector()
+                            if (input !== source && !input.isRecycled) input.recycle()
+                        }
+                    }
+                    .addOnFailureListener {
+                        if (continuation.isActive) continuation.resume(emptyList())
+                        closeDetector()
+                        if (input !== source && !input.isRecycled) input.recycle()
+                    }
+            }
+        } catch (_: Exception) {
+            closeDetector()
+            if (input !== source && !input.isRecycled) input.recycle()
+            emptyList()
         }
     }
 
