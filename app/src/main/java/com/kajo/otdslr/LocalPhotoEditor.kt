@@ -7,12 +7,13 @@ data class PhotoEditResult(
     val personBokehApplied: Boolean,
     val subjectRelightApplied: Boolean = false,
     val denoiseReport: AdaptiveDenoiseEngine.Report? = null,
-    val selectedLook: String = ""
+    val selectedLook: String = "",
+    val qualityReport: ComputeAI.QualityReport? = null
 )
 
 /**
  * Compatibility facade for the editor UI. All automatic image processing is
- * delegated to the centralized AI Core Engine.
+ * delegated to the single Compute AI-controlled Core Engine.
  */
 object LocalPhotoEditor {
     suspend fun edit(
@@ -34,7 +35,8 @@ object LocalPhotoEditor {
             personBokehApplied = false,
             subjectRelightApplied = false,
             denoiseReport = result.denoiseReport,
-            selectedLook = result.selectedLook
+            selectedLook = result.selectedLook,
+            qualityReport = result.qualityReport
         )
     }
 }
