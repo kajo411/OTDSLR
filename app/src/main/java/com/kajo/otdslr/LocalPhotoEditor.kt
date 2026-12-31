@@ -1,5 +1,6 @@
 package com.kajo.otdslr
 
+import android.content.Context
 import android.graphics.Bitmap
 
 data class PhotoEditResult(
@@ -8,15 +9,16 @@ data class PhotoEditResult(
     val subjectRelightApplied: Boolean = false,
     val denoiseReport: AdaptiveDenoiseEngine.Report? = null,
     val selectedLook: String = "",
-    val qualityReport: ComputeAI.QualityReport? = null
+    val qualityReport: ComputeAI.QualityReport? = null,
+    val naturalBokehApplied: Boolean = false
 )
 
 /**
- * Compatibility facade for the editor UI. All automatic image processing is
- * delegated to the single Compute AI-controlled Core Engine.
+ * Compatibility facade. Compute AI owns all automatic decisions and stage order.
  */
 object LocalPhotoEditor {
     suspend fun edit(
+        context: Context,
         source: Bitmap,
         look: String,
         prompt: String = "",
@@ -24,6 +26,7 @@ object LocalPhotoEditor {
         onProgress: (Float, String) -> Unit = { _, _ -> }
     ): PhotoEditResult {
         val result = AICoreEngine.process(
+            context = context.applicationContext,
             source = source,
             requestedLook = look,
             prompt = prompt,
@@ -32,11 +35,12 @@ object LocalPhotoEditor {
         )
         return PhotoEditResult(
             bitmap = result.bitmap,
-            personBokehApplied = false,
+            personBokehApplied = result.naturalBokehApplied,
             subjectRelightApplied = false,
             denoiseReport = result.denoiseReport,
             selectedLook = result.selectedLook,
-            qualityReport = result.qualityReport
+            qualityReport = result.qualityReport,
+            naturalBokehApplied = result.naturalBokehApplied
         )
     }
 }
