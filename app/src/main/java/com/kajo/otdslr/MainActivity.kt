@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NeuralDenoiseEngine.initialize(applicationContext)
         initializeDebugLogStorage()
         logDebug("APP_START", "========== OTDSLR session started ==========")
         logDebug("APP", "OTDSLR started; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); device=${Build.MANUFACTURER} ${Build.MODEL}")
