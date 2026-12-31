@@ -1,5 +1,5 @@
 use jni::objects::{JIntArray, JObject};
-use jni::sys::{jfloatArray, jintArray};
+use jni::sys::{jfloatArray, jintArray, jboolean};
 use jni::JNIEnv;
 
 /// Computes compact image signals from a downsampled ARGB pixel buffer.
@@ -79,5 +79,27 @@ mod tests {
         let metrics = measure_pixels(&[0xffff_ffff_u32 as i32; 4]);
         assert!(metrics[0] > 0.99);
         assert!(metrics[2] > 0.99);
+    }
+}
+
+
+/// Rust owns the canonical execution order. Kotlin dispatches each stage to
+/// the Android/image APIs that require Bitmap and ML Kit access.
+#[no_mangle]
+pub extern "system" fn Java_com_kajo_otdslr_RustCoreBridge_nativePipelinePlan(
+    mut env: JNIEnv,
+    _this: JObject,
+    _low_light_priority: jboolean,
+) -> jintArray {
+    // Stage IDs: 1 = adaptive denoise, 2 = image development, 3 = quality evaluation.
+    let stages: [i32; 3] = [1, 2, 3];
+    match env.new_int_array(stages.len() as i32) {
+        Ok(array) => {
+            if env.set_int_array_region(&array, 0, &stages).is_err() {
+                return std::ptr::null_mut();
+            }
+            array.into_raw()
+        }
+        Err(_) => std::ptr::null_mut(),
     }
 }
