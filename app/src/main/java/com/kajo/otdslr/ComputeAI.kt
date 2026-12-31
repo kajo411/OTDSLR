@@ -1,7 +1,6 @@
 package com.kajo.otdslr
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import kotlin.math.abs
 
 /**
@@ -32,7 +31,8 @@ object ComputeAI {
         val tuneParameters: Map<String, Float>,
         val executionPlan: List<String>,
         val availableCapabilities: List<String>,
-        val reasoning: List<String>
+        val reasoning: List<String>,
+        val rustAccelerated: Boolean
     )
 
     data class QualityReport(
@@ -43,13 +43,8 @@ object ComputeAI {
         val sourceClippedRatio: Float,
         val resultClippedRatio: Float,
         val warnings: List<String>,
-        val passedBasicChecks: Boolean
-    )
-
-    private data class ImageSignals(
-        val meanLuma: Float,
-        val meanChroma: Float,
-        val clippedRatio: Float
+        val passedBasicChecks: Boolean,
+        val rustAccelerated: Boolean
     )
 
     /**
@@ -66,6 +61,7 @@ object ComputeAI {
         val scene = if (autoMode) PhotoSceneAnalyzer.analyze(source) else null
         val tune = SnapseedAutoTuneEngine.analyze(source)
         val develop = AdaptiveDevelopEngine.analyze(source)
+        val imageSignals = RustCoreBridge.measure(source)
         val look = scene?.look ?: requestedLook
 
         val exposureRisk = when {
@@ -85,9 +81,10 @@ object ComputeAI {
         }
         val lowLight = scene?.scene?.contains("Low-light", ignoreCase = true) == true
         val portrait = scene?.scene?.contains("portrait", ignoreCase = true) == true
-        val denoisePriority = if (lowLight) "ELEVATED" else "ADAPTIVE"
+        val denoisePriority = if (lowLight || imageSignals.meanLuma < 0.18f) "ELEVATED" else "ADAPTIVE"
 
         val execution = buildList {
+            add("Rust Core: image-signal analysis")
             add("Compute AI: scene, exposure, highlight and color diagnosis")
             add("AdaptiveDenoiseEngine: edge-aware noise reduction")
             add("ImageEnhancer: camera look + adaptive development + auto tone")
@@ -113,6 +110,7 @@ object ComputeAI {
             add("Highlight protection: $highlightRisk")
             add("Color assessment: $colorRisk")
             add("Noise strategy: $denoisePriority")
+            add(if (imageSignals.usedRust) "Rust native acceleration: active" else "Rust native acceleration: fallback mode")
             if (portrait) add("Portrait scene detected; subject-aware tools are available when explicitly requested.")
             scene?.reason?.takeIf { it.isNotBlank() }?.let { add(it) }
             add("Specialist modules are processing tools controlled by Compute AI, not separate AI agents.")
@@ -133,7 +131,8 @@ object ComputeAI {
             tuneParameters = tune.parameters,
             executionPlan = execution,
             availableCapabilities = capabilities,
-            reasoning = reasons
+            reasoning = reasons,
+            rustAccelerated = imageSignals.usedRust
         )
     }
 
@@ -145,8 +144,8 @@ object ComputeAI {
         require(!source.isRecycled && !result.isRecycled) {
             "Cannot evaluate a recycled bitmap"
         }
-        val before = measure(source)
-        val after = measure(result)
+        val before = RustCoreBridge.measure(source)
+        val after = RustCoreBridge.measure(result)
         val warnings = buildList {
             if (after.clippedRatio > before.clippedRatio + 0.035f) {
                 add("Highlight/shadow clipping increased noticeably.")
@@ -166,49 +165,9 @@ object ComputeAI {
             sourceClippedRatio = before.clippedRatio,
             resultClippedRatio = after.clippedRatio,
             warnings = warnings,
-            passedBasicChecks = warnings.isEmpty()
+            passedBasicChecks = warnings.isEmpty(),
+            rustAccelerated = before.usedRust && after.usedRust
         )
     }
 
-    private fun measure(bitmap: Bitmap): ImageSignals {
-        val maxSide = 128
-        val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
-        val sample = if (scale < 1f) {
-            Bitmap.createScaledBitmap(
-                bitmap,
-                (bitmap.width * scale).toInt().coerceAtLeast(1),
-                (bitmap.height * scale).toInt().coerceAtLeast(1),
-                true
-            )
-        } else bitmap
-
-        var lumaSum = 0.0
-        var chromaSum = 0.0
-        var clipped = 0
-        var count = 0
-        val row = IntArray(sample.width)
-        try {
-            for (y in 0 until sample.height) {
-                sample.getPixels(row, 0, sample.width, 0, y, sample.width, 1)
-                for (pixel in row) {
-                    val r = Color.red(pixel) / 255f
-                    val g = Color.green(pixel) / 255f
-                    val b = Color.blue(pixel) / 255f
-                    val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
-                    lumaSum += luma
-                    chromaSum += maxOf(r, g, b) - minOf(r, g, b)
-                    if (luma < 0.015f || luma > 0.985f) clipped++
-                    count++
-                }
-            }
-        } finally {
-            if (sample !== bitmap && !sample.isRecycled) sample.recycle()
-        }
-        val safeCount = count.coerceAtLeast(1)
-        return ImageSignals(
-            meanLuma = (lumaSum / safeCount).toFloat(),
-            meanChroma = (chromaSum / safeCount).toFloat(),
-            clippedRatio = clipped.toFloat() / safeCount
-        )
-    }
 }
