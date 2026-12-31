@@ -723,14 +723,27 @@ object SubjectRelight {
                         try {
                             val width = result.width
                             val height = result.height
+                            val pixelCount = width.toLong() * height.toLong()
                             val buffer = result.buffer.duplicate().order(ByteOrder.nativeOrder())
-                            val values = FloatArray(width * height)
                             buffer.rewind()
-                            for (i in values.indices) {
-                                if (buffer.remaining() < 4) break
-                                values[i] = buffer.float.coerceIn(0f, 1f)
+                            // Validate the model output before allocating or reading the mask.
+                            // A truncated buffer must never become a mostly-zero subject matte.
+                            val validMask = width > 0 && height > 0 &&
+                                pixelCount in 1L..Int.MAX_VALUE.toLong() &&
+                                buffer.remaining().toLong() >= pixelCount * Float.SIZE_BYTES
+                            if (validMask) {
+                                val values = FloatArray(pixelCount.toInt())
+                                for (i in values.indices) {
+                                    values[i] = buffer.float.coerceIn(0f, 1f)
+                                }
+                                if (continuation.isActive) {
+                                    continuation.resume(
+                                        MaskData(width, height, softenMask(values, width, height))
+                                    )
+                                }
+                            } else if (continuation.isActive) {
+                                continuation.resume(null)
                             }
-                            if (continuation.isActive) continuation.resume(MaskData(width, height, softenMask(values, width, height)))
                         } catch (_: Exception) {
                             if (continuation.isActive) continuation.resume(null)
                         } finally {
