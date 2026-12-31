@@ -2,6 +2,8 @@ package com.kajo.otdslr
 
 import kotlin.math.exp
 import kotlin.math.sqrt
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Spatial relighting approximation with independent subject/background response.
@@ -13,6 +15,18 @@ import kotlin.math.sqrt
  * provider can replace these estimates without changing the renderer.
  */
 internal object RelightLighting {
+    private const val LINEAR_LUT_MAX = 4096
+    private val SRGB_TO_LINEAR = FloatArray(256) { index ->
+        val value = index / 255f
+        if (value <= 0.04045f) value / 12.92f
+        else (((value + 0.055f) / 1.055f).toDouble().pow(2.4)).toFloat()
+    }
+    private val LINEAR_TO_SRGB = IntArray(LINEAR_LUT_MAX + 1) { index ->
+        val value = index.toFloat() / LINEAR_LUT_MAX
+        val srgb = if (value <= 0.0031308f) value * 12.92f
+        else (1.055 * value.toDouble().pow(1.0 / 2.4) - 0.055).toFloat()
+        (srgb * 255f).roundToInt().coerceIn(0, 255)
+    }
     fun shade(
         x: Float,
         y: Float,
@@ -27,6 +41,7 @@ internal object RelightLighting {
         softness: Float,
         falloff: Float,
         ambientBalance: Float,
+        backgroundDimAmount: Float = 0.065f,
         red: Float,
         green: Float,
         blue: Float,
@@ -63,26 +78,27 @@ internal object RelightLighting {
         val ambient = 0.008f + ambientBalance * 0.025f + localNeed * 0.035f
         val directional = subject * (key * keyDiffuse + fill * fillDiffuse + rim * rimDiffuse * 0.35f)
         val spill = background * (key * 0.012f + fill * 0.008f)
+        val backgroundBrightness = smoothRange(0.14f, 0.72f, localLuminance)
+        val backgroundShadowGuard = smoothRange(0.055f, 0.24f, luminance)
+        val backgroundHighlightGuard = 1f - smoothRange(0.78f, 0.98f, luminance) * 0.72f
+        val dimRequest = backgroundDimAmount.coerceIn(0f, 0.50f)
+        val backgroundDim = (background * dimRequest * backgroundBrightness *
+            backgroundShadowGuard * backgroundHighlightGuard *
+            (0.72f + strength.coerceIn(0f, 1f) * 0.28f))
+            .coerceIn(0f, dimRequest)
+        val backgroundGain = 1f - backgroundDim
+
         val energy = (strength * (directional + spill + ambient * subject) *
             (0.18f + shadowWeight * 0.82f) * highlightProtection).coerceIn(0f, 0.22f)
-
-        // Subtle ambient pull-down creates the subject/background separation
-        // of a balanced fill-flash exposure. It only affects confident
-        // background pixels and brighter ambient regions; dark backgrounds
-        // and the subject mask are protected to avoid crushed shadows/halos.
-        val backgroundBrightness = smoothRange(0.28f, 0.76f, localLuminance)
-        val backgroundHighlightGuard = 1f - smoothRange(0.72f, 0.96f, luminance) * 0.55f
-        val backgroundDim = (background * strength * backgroundBrightness *
-            backgroundHighlightGuard * (0.035f + ambientBalance * 0.045f))
-            .coerceIn(0f, 0.065f)
-
         val warmKey = key * keyDiffuse * subject * strength * 0.012f
         val coolRim = rim * rimDiffuse * subject * strength * 0.006f
         val gain = 1f + energy
-        val backgroundGain = 1f - backgroundDim
-        output[0] = (red * gain * (subject + background * backgroundGain) + red * warmKey - red * coolRim * 0.20f).coerceIn(0f, 255f)
-        output[1] = (green * gain * (subject + background * backgroundGain) + green * warmKey * 0.36f + green * coolRim * 0.06f).coerceIn(0f, 255f)
-        output[2] = (blue * gain * (subject + background * backgroundGain) - blue * warmKey * 0.24f + blue * coolRim).coerceIn(0f, 255f)
+        val subjectRed = red * gain + red * warmKey - red * coolRim * 0.20f
+        val subjectGreen = green * gain + green * warmKey * 0.36f + green * coolRim * 0.06f
+        val subjectBlue = blue * gain - blue * warmKey * 0.24f + blue * coolRim
+        output[0] = (subjectRed * subject + red * background * backgroundGain).coerceIn(0f, 255f)
+        output[1] = (subjectGreen * subject + green * background * backgroundGain).coerceIn(0f, 255f)
+        output[2] = (subjectBlue * subject + blue * background * backgroundGain).coerceIn(0f, 255f)
     }
 
     private fun pointLight(x: Float, y: Float, lx: Float, ly: Float, radius: Float, falloff: Float): Float {
