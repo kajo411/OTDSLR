@@ -20,7 +20,7 @@ object ComputeAI {
         val reasoning: List<String>
     )
 
-    suspend fun think(
+    suspend fun analyze(
         source: Bitmap,
         requestedLook: String,
         autoMode: Boolean
