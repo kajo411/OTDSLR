@@ -3,19 +3,19 @@ package com.kajo.otdslr
 import android.graphics.Bitmap
 
 /**
- * OTDSLR AI Core Engine.
- * One orchestration entry point backed by specialist processing modules and
- * Compute AI, an explainable on-device decision layer.
+ * The single execution pipeline for OTDSLR photo intelligence.
+ * Compute AI owns analysis and decisions; processing modules are coordinated tools.
  */
 object AICoreEngine {
-    const val ENGINE_VERSION = "1.1"
+    const val ENGINE_VERSION = "2.0"
 
     data class Result(
         val bitmap: Bitmap,
         val selectedLook: String,
         val sceneDecision: SceneDecision?,
         val computeReport: ComputeAI.Analysis,
-        val denoiseReport: AdaptiveDenoiseEngine.Report
+        val denoiseReport: AdaptiveDenoiseEngine.Report,
+        val qualityReport: ComputeAI.QualityReport
     )
 
     suspend fun process(
@@ -27,32 +27,39 @@ object AICoreEngine {
     ): Result {
         require(!source.isRecycled) { "Source bitmap has been recycled" }
 
-        onProgress(0.05f, "Compute AI: analyzing image")
-        val thought = ComputeAI.analyze(source, requestedLook, autoMode)
-        val selectedLook = thought.selectedLook
+        onProgress(0.04f, "Compute AI: understanding image")
+        val decision = ComputeAI.analyze(source, requestedLook, autoMode)
 
-        onProgress(0.16f, "AI Core: adaptive noise analysis")
+        onProgress(0.15f, "Compute AI: executing adaptive denoise")
         val denoised = AdaptiveDenoiseEngine.process(source) { progress, message ->
-            onProgress(0.16f + progress * 0.34f, message)
+            onProgress(0.15f + progress * 0.32f, message)
         }
 
-        return try {
-            onProgress(0.52f, "AI Core: developing image")
-            val rendered = ImageEnhancer.enhance(
+        var rendered: Bitmap? = null
+        try {
+            onProgress(0.49f, "Compute AI: developing image")
+            rendered = ImageEnhancer.enhance(
                 denoised.bitmap,
-                selectedLook,
+                decision.selectedLook,
                 prompt
             ) { progress, message ->
-                onProgress(0.52f + progress * 0.48f, message)
+                onProgress(0.49f + progress * 0.43f, message)
             }
-            Result(
+
+            onProgress(0.94f, "Compute AI: evaluating result")
+            val quality = ComputeAI.evaluate(source, rendered)
+
+            onProgress(1f, "Compute AI: processing complete")
+            return Result(
                 bitmap = rendered,
-                selectedLook = selectedLook,
-                sceneDecision = thought.scene,
-                computeReport = thought,
-                denoiseReport = denoised.report
-            )
+                selectedLook = decision.selectedLook,
+                sceneDecision = decision.scene,
+                computeReport = decision,
+                denoiseReport = denoised.report,
+                qualityReport = quality
+            ).also { rendered = null }
         } finally {
+            rendered?.let { if (!it.isRecycled) it.recycle() }
             if (!denoised.bitmap.isRecycled) denoised.bitmap.recycle()
         }
     }
