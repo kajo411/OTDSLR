@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 /**
  * OTDSLR AI Core Engine.
  * One orchestration entry point backed by specialist processing modules and
- * Arka AI Thinker, an explainable on-device decision layer.
+ * Compute AI, an explainable on-device decision layer.
  */
 object AICoreEngine {
     const val ENGINE_VERSION = "1.1"
@@ -14,7 +14,7 @@ object AICoreEngine {
         val bitmap: Bitmap,
         val selectedLook: String,
         val sceneDecision: SceneDecision?,
-        val thinkerReport: ArkaAIThinker.Thought,
+        val computeReport: ComputeAI.Analysis,
         val denoiseReport: AdaptiveDenoiseEngine.Report
     )
 
@@ -27,8 +27,8 @@ object AICoreEngine {
     ): Result {
         require(!source.isRecycled) { "Source bitmap has been recycled" }
 
-        onProgress(0.05f, "Arka AI Thinker: analyzing image")
-        val thought = ArkaAIThinker.think(source, requestedLook, autoMode)
+        onProgress(0.05f, "Compute AI: analyzing image")
+        val thought = ComputeAI.analyze(source, requestedLook, autoMode)
         val selectedLook = thought.selectedLook
 
         onProgress(0.16f, "AI Core: adaptive noise analysis")
@@ -49,7 +49,7 @@ object AICoreEngine {
                 bitmap = rendered,
                 selectedLook = selectedLook,
                 sceneDecision = thought.scene,
-                thinkerReport = thought,
+                computeReport = thought,
                 denoiseReport = denoised.report
             )
         } finally {
