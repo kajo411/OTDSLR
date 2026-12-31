@@ -90,7 +90,7 @@ object ComputeAI {
         val execution = buildList {
             add("Rust Core: image-signal analysis")
             add("Compute AI: scene, exposure, highlight and color diagnosis")
-            add("AdaptiveDenoiseEngine: edge-aware noise reduction")
+            add("NeuralDenoiseEngine: NAFNet inference when model is installed; adaptive fallback otherwise")
             add("ImageEnhancer: camera look + adaptive development + auto tone")
             if (autoMode) add("PhotoSceneAnalyzer: semantic scene classification")
         }
@@ -99,7 +99,7 @@ object ComputeAI {
             add("Exposure and dynamic-range intelligence")
             add("Color science and skin-tone-aware rendering")
             add("Scene and subject understanding")
-            add("Adaptive luminance/chroma denoising")
+            add("Neural smartphone-image denoising with adaptive luminance/chroma fallback")
             add("Local tone and highlight/shadow development")
             add("Portrait segmentation and background bokeh")
             add("Subject-aware relighting")
@@ -115,6 +115,7 @@ object ComputeAI {
             add("Color assessment: $colorRisk")
             add("Noise strategy: $denoisePriority")
             add(if (imageSignals.usedRust) "Rust native acceleration: active" else "Rust native acceleration: fallback mode")
+            add("Neural backend: ${NeuralDenoiseEngine.status()}")
             if (portrait) add("Portrait scene detected; subject-aware tools are available when explicitly requested.")
             scene?.reason?.takeIf { it.isNotBlank() }?.let { add(it) }
             add("Specialist modules are processing tools controlled by Compute AI, not separate AI agents.")
