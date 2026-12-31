@@ -23,6 +23,8 @@ object ComputeAI {
         val highlightRisk: String,
         val colorRisk: String,
         val denoisePriority: String,
+        val denoiseStrength: Float,
+        val detailRecovery: Float,
         val adaptiveExposureGain: Float,
         val adaptiveContrast: Float,
         val adaptiveSaturation: Float,
@@ -82,6 +84,8 @@ object ComputeAI {
         val lowLight = scene?.scene?.contains("Low-light", ignoreCase = true) == true
         val portrait = scene?.scene?.contains("portrait", ignoreCase = true) == true
         val denoisePriority = if (lowLight || imageSignals.meanLuma < 0.18f) "ELEVATED" else "ADAPTIVE"
+        val denoiseStrength = if (denoisePriority == "ELEVATED") 1f else 0.82f
+        val detailRecovery = if (portrait) 0.84f else 0.72f
 
         val execution = buildList {
             add("Rust Core: image-signal analysis")
@@ -123,6 +127,8 @@ object ComputeAI {
             highlightRisk = highlightRisk,
             colorRisk = colorRisk,
             denoisePriority = denoisePriority,
+            denoiseStrength = denoiseStrength,
+            detailRecovery = detailRecovery,
             adaptiveExposureGain = develop.exposureGain,
             adaptiveContrast = develop.contrastScale,
             adaptiveSaturation = develop.saturationScale,
