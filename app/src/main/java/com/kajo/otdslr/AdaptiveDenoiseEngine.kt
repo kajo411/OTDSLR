@@ -39,7 +39,8 @@ object AdaptiveDenoiseEngine {
         val edgeProtection: Float,
         val highNoiseRegionRatio: Float = 0f,
         val detailRecovery: Float = 0.72f,
-        val analyzedRegions: Int = 0
+        val analyzedRegions: Int = 0,
+        val engineName: String = "AdaptiveDenoiseEngine"
     )
 
     data class Result(val bitmap: Bitmap, val report: Report)
