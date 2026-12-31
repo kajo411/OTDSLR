@@ -190,12 +190,12 @@ function App() {
   const [export16Mp, setExport16Mp] = useState(false);
   const [hdEnchantment, setHdEnchantment] = useState(false);
   const [exportOptionsOpen, setExportOptionsOpen] = useState(false);
-  const [exportOptionsOpen, setExportOptionsOpen] = useState(false);
+
   const [toast, setToast] = useState("");
   const [debugOpen, setDebugOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [openFeatureCategory, setOpenFeatureCategory] = useState("Editing & Looks");
-  const [openFeatureCategory, setOpenFeatureCategory] = useState("Editing & Looks");
+
   const [debugText, setDebugText] = useState("");
   const [bridgeReady, setBridgeReady] = useState(false);
   const [zoom, setZoom] = useState(1);
