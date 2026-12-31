@@ -451,7 +451,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val result = withContext(Dispatchers.Default) {
-                        LocalPhotoEditor.edit(source, selectedLook, autoMode = false) { progress, detail ->
+                        LocalPhotoEditor.edit(applicationContext, source, selectedLook, autoMode = false) { progress, detail ->
                             runOnUiThread {
                                 dispatch("onProgress", JSONObject()
                                     .put("progress", progress)
