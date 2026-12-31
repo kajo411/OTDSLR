@@ -86,20 +86,19 @@ object NeuralDenoiseEngine {
                     val tilePixels = IntArray(TILE * TILE)
                     for (y in 0 until TILE) {
                         val sy = (coreY + y - CONTEXT).coerceIn(0, source.height - 1)
+                        val sourceX = (coreX - CONTEXT).coerceAtLeast(0)
+                        val leftPad = (CONTEXT - coreX).coerceAtLeast(0)
+                        val validWidth = minOf(TILE - leftPad, source.width - sourceX)
+                            .coerceAtLeast(1)
                         source.getPixels(
-                            tilePixels, y * TILE, TILE,
-                            (coreX - CONTEXT).coerceIn(0, source.width - 1),
-                            sy,
-                            minOf(TILE, source.width - (coreX - CONTEXT).coerceAtLeast(0)).coerceAtLeast(1),
-                            1
+                            tilePixels, y * TILE + leftPad, TILE,
+                            sourceX, sy, validWidth, 1
                         )
-                        // Fill right-side padding by edge replication.
-                        val validStart = (coreX - CONTEXT).coerceAtLeast(0)
-                        val validWidth = minOf(TILE, source.width - validStart)
-                        if (validWidth < TILE) {
-                            val edge = tilePixels[y * TILE + validWidth - 1]
-                            for (x in validWidth until TILE) tilePixels[y * TILE + x] = edge
-                        }
+                        val leftEdge = tilePixels[y * TILE + leftPad]
+                        for (x in 0 until leftPad) tilePixels[y * TILE + x] = leftEdge
+                        val rightStart = leftPad + validWidth
+                        val rightEdge = tilePixels[y * TILE + rightStart - 1]
+                        for (x in rightStart until TILE) tilePixels[y * TILE + x] = rightEdge
                     }
                     for (y in 0 until TILE) {
                         for (x in 0 until TILE) {
