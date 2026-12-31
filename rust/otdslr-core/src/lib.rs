@@ -1,5 +1,5 @@
-use jni::objects::{JClass, jintArray};
-use jni::sys::{jfloatArray, jint, jsize};
+use jni::objects::{JIntArray, JObject};
+use jni::sys::{jfloatArray, jintArray};
 use jni::JNIEnv;
 
 /// Computes compact image signals from a downsampled ARGB pixel buffer.
@@ -36,10 +36,12 @@ fn measure_pixels(pixels: &[i32]) -> [f32; 3] {
 #[no_mangle]
 pub extern "system" fn Java_com_kajo_otdslr_RustCoreBridge_nativeMeasure(
     mut env: JNIEnv,
-    _class: JClass,
+    _this: JObject,
     pixels: jintArray,
 ) -> jfloatArray {
-    let values = match env.convert_int_array(pixels) {
+    // SAFETY: `pixels` is a live JNI local reference supplied by the VM.
+    let pixel_array = unsafe { JIntArray::from_raw(pixels) };
+    let values = match env.convert_int_array(&pixel_array) {
         Ok(values) => values,
         Err(_) => return std::ptr::null_mut(),
     };
