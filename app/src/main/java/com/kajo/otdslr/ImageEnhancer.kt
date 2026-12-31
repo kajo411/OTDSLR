@@ -64,6 +64,8 @@ object ImageEnhancer {
         val stats = analyze(source)
         // Independent scene-aware development decision; camera looks remain creative grades.
         val develop = AdaptiveDevelopEngine.analyze(source)
+        // Snapseed-style Tune Image is parameter-driven, but all values are chosen automatically per photo.
+        val tune = SnapseedAutoTuneEngine.analyze(source)
         val sceneChroma = stats.averageChroma.coerceIn(0.02f, 0.65f)
         onProgress(0.34f, "Correcting exposure and color temperature")
         val exposureLimit = if (night) 1.36f else 1.28f
@@ -72,8 +74,9 @@ object ImageEnhancer {
             digicamY2k -> 1.035f
             else -> 1f
         }
-        val exposureGain = (2.0.pow(stats.exposure.toDouble()).toFloat() * exposureBias * develop.exposureGain)
-            .coerceIn(0.78f, exposureLimit)
+        val autoTuneExposure = 2.0.pow((tune.exposureEv + tune.brightnessEv).toDouble()).toFloat()
+        val exposureGain = (2.0.pow(stats.exposure.toDouble()).toFloat() * exposureBias * develop.exposureGain * autoTuneExposure)
+            .coerceIn(0.72f, exposureLimit)
 
         // One profile per image: avoid stacking unrelated camera looks.
         // Keep every named look visibly distinct even when the source photo
@@ -99,7 +102,7 @@ object ImageEnhancer {
             profile == "DIGICAM_CCD" -> 1.115f
             else -> 1.045f
         }
-        val contrast = contrastBase * develop.contrastScale
+        val contrast = contrastBase * develop.contrastScale * tune.contrastScale * tune.ambienceContrast
         // Adaptive preset strength: restrained when the source is already vivid,
         // with a little color recovery for genuinely muted scenes.
         val saturationBase = when {
@@ -122,7 +125,7 @@ object ImageEnhancer {
             else -> 1.045f
         }
         val saturation = if (monochromeOutput) 0f else
-            ((saturationBase + (0.24f - sceneChroma) * 0.12f) * develop.saturationScale).coerceIn(0.94f, 1.24f)
+            ((saturationBase + (0.24f - sceneChroma) * 0.12f) * develop.saturationScale * tune.saturationScale).coerceIn(0.82f, 1.28f)
         val shadowLift = when {
             natural -> 0.007f
             portrait -> 0.008f
@@ -139,7 +142,7 @@ object ImageEnhancer {
             digicamY2k -> 0.010f
             digicam -> 0.004f
             else -> 0.007f
-        } + develop.shadowLift
+        } + develop.shadowLift + tune.shadowLift
         val highlightRollOff = when {
             natural -> 0.060f
             portrait -> 0.045f
@@ -157,7 +160,7 @@ object ImageEnhancer {
             digicamY2k -> 0.060f
             digicam -> 0.042f
             else -> 0.050f
-        } + develop.highlightCompression
+        } + develop.highlightCompression + tune.highlightCompression
         val warmth = when {
             natural -> 0.00005f
             portrait -> 0.00045f
@@ -174,7 +177,7 @@ object ImageEnhancer {
             digicamY2k -> 0.0040f
             digicam -> 0.0018f
             else -> 0.00025f
-        }
+        } + tune.warmthBias
 
         val redLut = buildToneLut(stats.redGain * exposureGain, contrast, shadowLift, highlightRollOff)
         val greenLut = buildToneLut(stats.greenGain * exposureGain, contrast, shadowLift, highlightRollOff)
