@@ -26,6 +26,23 @@ object RustCoreBridge {
     }
 
     private external fun nativeMeasure(pixels: IntArray): FloatArray
+    private external fun nativePipelinePlan(lowLightPriority: Boolean): IntArray
+
+    /**
+     * Returns the stage order selected by the Rust pipeline coordinator.
+     * IDs: 1 = denoise, 2 = develop, 3 = evaluate.
+     */
+    fun pipelineStages(lowLightPriority: Boolean): IntArray {
+        if (nativeLoaded) {
+            try {
+                val plan = nativePipelinePlan(lowLightPriority)
+                if (plan.contentEquals(intArrayOf(1, 2, 3))) return plan
+            } catch (_: UnsatisfiedLinkError) {
+                // Fall back to the same safe deterministic order.
+            }
+        }
+        return intArrayOf(1, 2, 3)
+    }
 
     fun measure(bitmap: Bitmap): Signals {
         require(!bitmap.isRecycled) { "Cannot analyze a recycled bitmap" }
