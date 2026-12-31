@@ -1,10 +1,13 @@
 package com.kajo.otdslr
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -17,13 +20,16 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * Local DSLR-style on-camera fill-flash simulation.
- * Always processes the untouched source photo; never builds on a preset or prior result.
+ * Scene analysis and subject-mask provider for local photo relighting.
+ * Harsh Flash is rendered by FlashIlluminationEngine, independently of the relight presets.
  */
 object SubjectRelight {
     private val cacheLock = Any()
     private var cachedSource = WeakReference<Bitmap>(null)
     private var cachedMask: MaskData? = null
+    private var cachedFaces: List<FaceRegion>? = null
+    private var cachedDepth: NeuralDepthEstimator.DepthMap? = null
+    private var cachedDepthAttempted = false
     private var cachedScene: SceneProfile? = null
 
     data class AutoSettings(
@@ -32,7 +38,9 @@ object SubjectRelight {
         val shouldApply: Boolean
     )
 
-    private data class MaskData(val width: Int, val height: Int, val values: FloatArray)
+    internal data class MaskData(val width: Int, val height: Int, val values: FloatArray)
+    /** Normalized face bounds from ML Kit; used only as a soft regional light guide. */
+    internal data class FaceRegion(val centerX: Float, val centerY: Float, val halfWidth: Float, val halfHeight: Float)
     private data class SceneProfile(
         val averageLuma: Float,
         val shadowRatio: Float,
@@ -54,20 +62,27 @@ object SubjectRelight {
      * One low-resolution scene pass per imported source. Slider renders reuse
      * this profile and the cached segmentation mask; no model work occurs while dragging.
      */
-    suspend fun prepare(source: Bitmap, forceReanalyze: Boolean = false) {
+    suspend fun prepare(source: Bitmap, context: Context, forceReanalyze: Boolean = false, includeDepth: Boolean = false) {
         val cached = synchronized(cacheLock) {
-            cachedSource.get() === source && cachedScene != null && cachedMask != null
+            cachedSource.get() === source && cachedScene != null && cachedMask != null && cachedFaces != null && (!includeDepth || cachedDepthAttempted)
         }
         if (!cached || forceReanalyze) {
             // Build the replacement off-cache. A failed re-analysis never destroys
             // the last usable mask/profile shown to the editor.
             val detected = detectPerson(source)
+            val faces = detectFaces(source)
+            // Neural depth is optional at runtime: if model download or GPU inference
+            // is unavailable, the 2D light path remains available without crashing.
+            val depth = if (includeDepth) NeuralDepthEstimator.estimate(context.applicationContext, source) else null
             val scene = analyzeScene(source, detected)
             currentCoroutineContext().ensureActive()
             synchronized(cacheLock) {
                 if (!source.isRecycled) {
                     cachedSource = WeakReference(source)
                     cachedMask = detected
+                    cachedFaces = faces
+                    cachedDepth = depth
+                    cachedDepthAttempted = includeDepth
                     cachedScene = scene
                 }
             }
@@ -324,7 +339,7 @@ object SubjectRelight {
         )
     }
 
-    suspend fun apply(source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null, lightX: Float = 0.5f, lightY: Float = 0.43f, softness: Float = 0.58f, falloff: Float = 0.54f, ambientBalance: Float = 0.35f): Bitmap? {
+    suspend fun apply(context: Context, source: Bitmap, ignoredEdited: Bitmap, strength: Float = 1f, maxSide: Int? = null, lightX: Float = 0.5f, lightY: Float = 0.43f, softness: Float = 0.58f, falloff: Float = 0.54f, ambientBalance: Float = 0.35f, backgroundDimAmount: Float = 0.065f, directFlash: Boolean = false): Bitmap? {
         val amount = strength.coerceIn(0f, 1f)
         val lightCenterX = lightX.coerceIn(0.05f, 0.95f)
         val lightCenterY = lightY.coerceIn(0.07f, 0.93f)
@@ -344,12 +359,38 @@ object SubjectRelight {
             return original
         }
 
-        prepare(source)
+        prepare(source, context.applicationContext, includeDepth = directFlash)
         val cached = synchronized(cacheLock) {
-            if (cachedSource.get() === source) cachedMask to cachedScene else null to null
+            if (cachedSource.get() === source) arrayOf<Any?>(cachedMask, cachedScene, cachedFaces, cachedDepth) else arrayOf<Any?>(null, null, null, null)
         }
-        val mask = cached.first
-        val scene = cached.second ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
+        val mask = cached[0] as? MaskData
+        val faces = (cached[2] as? List<FaceRegion>).orEmpty()
+        val depth = cached[3] as? NeuralDepthEstimator.DepthMap
+        val scene = cached[1] as? SceneProfile ?: SceneProfile(0.5f, 0.25f, 0.08f, 0f, 0f, 0.5f, 0.5f, 0.22f, 0.08f, 0f, 0.35f, FloatArray(1) { 0.5f }, 1, 1)
+        // Harsh Flash must never fall back to an oval/guessed subject region.
+        // If person segmentation is unavailable, fail safely instead of
+        // lighting arbitrary central pixels or darkening the whole background.
+        if (directFlash && (mask == null || scene.subjectCoverage < 0.015f)) {
+            if (working !== source && !working.isRecycled) working.recycle()
+            return null
+        }
+        // Harsh Flash now has its own renderer. It never enters the old preset
+        // relighting path, so there is no global finish stack or synthetic DOF.
+        if (directFlash) {
+            return try {
+                FlashIlluminationEngine.render(
+                    source = working,
+                    mask = mask!!,
+                    faces = faces,
+                    depth = depth,
+                    strength = amount,
+                    subjectLuma = scene.subjectLuma,
+                    subjectShadowRatio = scene.subjectShadowRatio
+                )
+            } finally {
+                if (working !== source && !working.isRecycled) working.recycle()
+            }
+        }
         val maskWidth = mask?.width ?: 0
         val maskHeight = mask?.height ?: 0
         var subjectX = 0.5f
@@ -519,6 +560,7 @@ object SubjectRelight {
                         softness = softnessValue,
                         falloff = falloffValue,
                         ambientBalance = ambientValue,
+                        backgroundDimAmount = backgroundDimAmount,
                         red = r,
                         green = g,
                         blue = b,
@@ -534,12 +576,13 @@ object SubjectRelight {
             }
             output.setPixels(outputTile, 0, working.width, 0, tileTop, working.width, tileRows)
         }
-        if (mask != null && mask.values.isNotEmpty()) {
+        if (!directFlash && mask != null && mask.values.isNotEmpty()) {
             applySubtleBackgroundDefocus(output, mask, amount)
         }
         if (working !== source) working.recycle()
         return output
     }
+
 
     /**
      * Restrained Nikon-inspired shallow-DOF approximation.
@@ -695,6 +738,63 @@ object SubjectRelight {
                 }
                 channel[y * width + x] = sum / diameter
             }
+        }
+    }
+
+    /** Face bounds are optional: person relighting still works if Play Services has not downloaded the face model. */
+    private suspend fun detectFaces(source: Bitmap): List<FaceRegion> {
+        val maxSide = 1024
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))
+        val input = if (scale < 1f) Bitmap.createScaledBitmap(
+            source,
+            (source.width * scale).roundToInt().coerceAtLeast(1),
+            (source.height * scale).roundToInt().coerceAtLeast(1),
+            true
+        ) else source
+        val options = FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
+            .setContourMode(FaceDetectorOptions.CONTOUR_MODE_NONE)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
+            .build()
+        val detector = FaceDetection.getClient(options)
+        val closed = AtomicBoolean(false)
+        fun closeDetector() { if (closed.compareAndSet(false, true)) detector.close() }
+        return try {
+            suspendCancellableCoroutine { continuation ->
+                continuation.invokeOnCancellation { closeDetector() }
+                detector.process(InputImage.fromBitmap(input, 0))
+                    .addOnSuccessListener { results ->
+                        try {
+                            val regions = results.mapNotNull { face ->
+                                val bounds = face.boundingBox
+                                val cx = bounds.exactCenterX() / input.width.toFloat()
+                                val cy = bounds.exactCenterY() / input.height.toFloat()
+                                val hw = bounds.width() / input.width.toFloat() * 0.62f
+                                val hh = bounds.height() / input.height.toFloat() * 0.66f
+                                if (hw <= 0f || hh <= 0f) null else FaceRegion(
+                                    cx.coerceIn(0f, 1f), cy.coerceIn(0f, 1f),
+                                    hw.coerceIn(0.01f, 0.30f), hh.coerceIn(0.01f, 0.36f)
+                                )
+                            }
+                            if (continuation.isActive) continuation.resume(regions)
+                        } catch (_: Exception) {
+                            if (continuation.isActive) continuation.resume(emptyList())
+                        } finally {
+                            closeDetector()
+                            if (input !== source && !input.isRecycled) input.recycle()
+                        }
+                    }
+                    .addOnFailureListener {
+                        if (continuation.isActive) continuation.resume(emptyList())
+                        closeDetector()
+                        if (input !== source && !input.isRecycled) input.recycle()
+                    }
+            }
+        } catch (_: Exception) {
+            closeDetector()
+            if (input !== source && !input.isRecycled) input.recycle()
+            emptyList()
         }
     }
 
