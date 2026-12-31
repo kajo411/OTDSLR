@@ -14,7 +14,8 @@ data class SceneDecision(
     val reason: String,
     val aiPowered: Boolean,
     val prompt: String = "",
-    val engine: String = "LOCAL AUTO"
+    val engine: String = "LOCAL AUTO",
+    val noise: NoiseAnalysisEngine.Assessment? = null
 )
 
 /**
@@ -29,7 +30,8 @@ object PhotoSceneAnalyzer {
         val averageChroma: Float,
         val shadowRatio: Float,
         val highlightRatio: Float,
-        val tonalSpread: Float
+        val tonalSpread: Float,
+        val noise: NoiseAnalysisEngine.Assessment
     )
 
     suspend fun analyze(bitmap: Bitmap, preferredFamily: String? = null): SceneDecision {
@@ -137,13 +139,19 @@ object PhotoSceneAnalyzer {
             else -> "general scene"
         }
 
+        val noiseSummary = "Noise assessment: ${signals.noise.level.name.lowercase()} " +
+            "(luminance ${"%.3f".format(java.util.Locale.US, signals.noise.luminanceNoise)}, " +
+            "chroma ${"%.3f".format(java.util.Locale.US, signals.noise.chromaNoise)}, " +
+            "confidence ${"%.0f".format(java.util.Locale.US, signals.noise.confidence * 100f)}%)."
+
         return SceneDecision(
             scene = "$sceneLight $sceneType",
             look = look,
-            reason = profileDescription,
+            reason = "$profileDescription $noiseSummary ${signals.noise.recommendation}",
             aiPowered = true,
-            prompt = "$profileDescription Preserve natural skin, highlight detail, and the original scene. Avoid excessive saturation and contrast.",
-            engine = "ON-DEVICE ML + TONAL ANALYSIS"
+            prompt = "$profileDescription ${signals.noise.recommendation} Preserve natural skin, highlight detail, and the original scene. Avoid excessive saturation and contrast.",
+            engine = "ON-DEVICE ML + SCENE + NOISE ANALYSIS",
+            noise = signals.noise
         )
     }
 
@@ -184,7 +192,8 @@ object PhotoSceneAnalyzer {
             averageChroma = (chroma / count).toFloat(),
             shadowRatio = shadows.toFloat() / count,
             highlightRatio = highlights.toFloat() / count,
-            tonalSpread = p90 - p10
+            tonalSpread = p90 - p10,
+            noise = NoiseAnalysisEngine.analyze(bitmap)
         )
     }
 
