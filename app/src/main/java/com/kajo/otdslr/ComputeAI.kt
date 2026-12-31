@@ -14,7 +14,7 @@ import kotlin.math.abs
  * not a trained general-purpose reasoning model.
  */
 object ComputeAI {
-    const val VERSION = "2.0"
+    const val VERSION = "2.1"
 
     data class Analysis(
         val scene: SceneDecision?,
@@ -92,6 +92,7 @@ object ComputeAI {
             add("Compute AI: scene, exposure, highlight and color diagnosis")
             add("NeuralDenoiseEngine: NAFNet inference when model is installed; adaptive fallback otherwise")
             add("ImageEnhancer: camera look + adaptive development + auto tone")
+            add("NaturalBokehEngine: automatic monocular depth estimation + depth-aware background defocus")
             if (autoMode) add("PhotoSceneAnalyzer: semantic scene classification")
         }
 
@@ -101,7 +102,7 @@ object ComputeAI {
             add("Scene and subject understanding")
             add("Neural smartphone-image denoising with adaptive luminance/chroma fallback")
             add("Local tone and highlight/shadow development")
-            add("Portrait segmentation and background bokeh")
+            add("Automatic depth-aware natural bokeh with conservative subject/detail protection")
             add("Subject-aware relighting")
             add("Export upscaling and detail finishing")
             add("Final image quality evaluation")
@@ -116,7 +117,8 @@ object ComputeAI {
             add("Noise strategy: $denoisePriority")
             add(if (imageSignals.usedRust) "Rust native acceleration: active" else "Rust native acceleration: fallback mode")
             add("Neural backend: ${NeuralDenoiseEngine.status()}")
-            if (portrait) add("Portrait scene detected; subject-aware tools are available when explicitly requested.")
+            if (portrait) add("Portrait scene detected; automatic depth-aware background separation is evaluated during development.")
+            add("Natural Bokeh runs automatically after image development and skips uncertain depth maps.")
             scene?.reason?.takeIf { it.isNotBlank() }?.let { add(it) }
             add("Specialist modules are processing tools controlled by Compute AI, not separate AI agents.")
         }
