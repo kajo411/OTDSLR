@@ -12,8 +12,8 @@ android {
         applicationId = "com.kajo.otdslr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.2.5"
+        versionCode = 8
+        versionName = "0.2.6"
 
         // Ship only 64-bit ARM native libraries to reduce APK size.
         ndk {
