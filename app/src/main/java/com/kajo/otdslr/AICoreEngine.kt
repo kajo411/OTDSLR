@@ -4,22 +4,17 @@ import android.graphics.Bitmap
 
 /**
  * OTDSLR AI Core Engine.
- *
- * Single orchestration entry point for automatic photo development. Specialized
- * engines remain isolated modules and are called in a controlled pipeline:
- * optional semantic scene routing -> adaptive denoise -> tonal/color renderer.
- *
- * The current pipeline is on-device and hybrid: ML Kit scene labels can guide
- * profile selection, while image adjustments are deterministic heuristics.
- * It is not represented as one monolithic neural network.
+ * One orchestration entry point backed by specialist processing modules and
+ * Arka AI Thinker, an explainable on-device decision layer.
  */
 object AICoreEngine {
-    const val ENGINE_VERSION = "1.0"
+    const val ENGINE_VERSION = "1.1"
 
     data class Result(
         val bitmap: Bitmap,
         val selectedLook: String,
         val sceneDecision: SceneDecision?,
+        val thinkerReport: ArkaAIThinker.Thought,
         val denoiseReport: AdaptiveDenoiseEngine.Report
     )
 
@@ -32,11 +27,9 @@ object AICoreEngine {
     ): Result {
         require(!source.isRecycled) { "Source bitmap has been recycled" }
 
-        onProgress(0.05f, "AI Core: analyzing image")
-        val sceneDecision = if (autoMode) {
-            PhotoSceneAnalyzer.analyze(source)
-        } else null
-        val selectedLook = sceneDecision?.look ?: requestedLook
+        onProgress(0.05f, "Arka AI Thinker: analyzing image")
+        val thought = ArkaAIThinker.think(source, requestedLook, autoMode)
+        val selectedLook = thought.selectedLook
 
         onProgress(0.16f, "AI Core: adaptive noise analysis")
         val denoised = AdaptiveDenoiseEngine.process(source) { progress, message ->
@@ -55,7 +48,8 @@ object AICoreEngine {
             Result(
                 bitmap = rendered,
                 selectedLook = selectedLook,
-                sceneDecision = sceneDecision,
+                sceneDecision = thought.scene,
+                thinkerReport = thought,
                 denoiseReport = denoised.report
             )
         } finally {
