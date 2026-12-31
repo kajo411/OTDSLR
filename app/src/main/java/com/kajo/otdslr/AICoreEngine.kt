@@ -35,10 +35,10 @@ object AICoreEngine {
             onProgress(0.15f + progress * 0.32f, message)
         }
 
-        var rendered: Bitmap? = null
+        var outputTransferred = false
         try {
             onProgress(0.49f, "Compute AI: developing image")
-            rendered = ImageEnhancer.enhance(
+            val rendered = ImageEnhancer.enhance(
                 denoised.bitmap,
                 decision.selectedLook,
                 prompt
@@ -46,20 +46,23 @@ object AICoreEngine {
                 onProgress(0.49f + progress * 0.43f, message)
             }
 
-            onProgress(0.94f, "Compute AI: evaluating result")
-            val quality = ComputeAI.evaluate(source, rendered)
-
-            onProgress(1f, "Compute AI: processing complete")
-            return Result(
-                bitmap = rendered,
-                selectedLook = decision.selectedLook,
-                sceneDecision = decision.scene,
-                computeReport = decision,
-                denoiseReport = denoised.report,
-                qualityReport = quality
-            ).also { rendered = null }
+            try {
+                onProgress(0.94f, "Compute AI: evaluating result")
+                val quality = ComputeAI.evaluate(source, rendered)
+                onProgress(1f, "Compute AI: processing complete")
+                outputTransferred = true
+                return Result(
+                    bitmap = rendered,
+                    selectedLook = decision.selectedLook,
+                    sceneDecision = decision.scene,
+                    computeReport = decision,
+                    denoiseReport = denoised.report,
+                    qualityReport = quality
+                )
+            } finally {
+                if (!outputTransferred && !rendered.isRecycled) rendered.recycle()
+            }
         } finally {
-            rendered?.let { if (!it.isRecycled) it.recycle() }
             if (!denoised.bitmap.isRecycled) denoised.bitmap.recycle()
         }
     }
