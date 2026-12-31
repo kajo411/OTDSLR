@@ -6,13 +6,13 @@ data class PhotoEditResult(
     val bitmap: Bitmap,
     val personBokehApplied: Boolean,
     val subjectRelightApplied: Boolean = false,
-    val denoiseReport: AdaptiveDenoiseEngine.Report? = null
+    val denoiseReport: AdaptiveDenoiseEngine.Report? = null,
+    val selectedLook: String = ""
 )
 
 /**
- * Edit-only pipeline. Every operation starts from the untouched source photo.
- * Denoise runs before tonal/color development so later contrast does not
- * amplify sensor chroma noise.
+ * Compatibility facade for the editor UI. All automatic image processing is
+ * delegated to the centralized AI Core Engine.
  */
 object LocalPhotoEditor {
     suspend fun edit(
@@ -22,20 +22,19 @@ object LocalPhotoEditor {
         autoMode: Boolean = false,
         onProgress: (Float, String) -> Unit = { _, _ -> }
     ): PhotoEditResult {
-        onProgress(0.18f, "Preparing image cleanup")
-        val denoised = AdaptiveDenoiseEngine.process(source, onProgress)
-        return try {
-            val enhanced = ImageEnhancer.enhance(denoised.bitmap, look, prompt) { progress, message ->
-                onProgress(0.30f + progress * 0.70f, message)
-            }
-            PhotoEditResult(
-                bitmap = enhanced,
-                personBokehApplied = false,
-                subjectRelightApplied = false,
-                denoiseReport = denoised.report
-            )
-        } finally {
-            if (!denoised.bitmap.isRecycled) denoised.bitmap.recycle()
-        }
+        val result = AICoreEngine.process(
+            source = source,
+            requestedLook = look,
+            prompt = prompt,
+            autoMode = autoMode,
+            onProgress = onProgress
+        )
+        return PhotoEditResult(
+            bitmap = result.bitmap,
+            personBokehApplied = false,
+            subjectRelightApplied = false,
+            denoiseReport = result.denoiseReport,
+            selectedLook = result.selectedLook
+        )
     }
 }
