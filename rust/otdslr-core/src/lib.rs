@@ -39,12 +39,16 @@ pub extern "system" fn Java_com_kajo_otdslr_RustCoreBridge_nativeMeasure(
     _this: JObject,
     pixels: jintArray,
 ) -> jfloatArray {
-    // SAFETY: `pixels` is a live JNI local reference supplied by the VM.
     let pixel_array = unsafe { JIntArray::from_raw(pixels) };
-    let values = match env.convert_int_array(&pixel_array) {
-        Ok(values) => values,
+    let length = match env.get_array_length(&pixel_array) {
+        Ok(length) => length as usize,
         Err(_) => return std::ptr::null_mut(),
     };
+    let mut values = vec![0_i32; length];
+    if env.get_int_array_region(&pixel_array, 0, &mut values).is_err() {
+        return std::ptr::null_mut();
+    }
+
     let metrics = measure_pixels(&values);
     match env.new_float_array(3) {
         Ok(array) => {
@@ -57,7 +61,6 @@ pub extern "system" fn Java_com_kajo_otdslr_RustCoreBridge_nativeMeasure(
     }
 }
 
-// Exposed for native unit tests and future pipeline stages.
 #[allow(dead_code)]
 fn clamp_gain(value: f32, min: f32, max: f32) -> f32 {
     value.max(min).min(max)
@@ -82,12 +85,11 @@ mod tests {
     }
 }
 
-
 /// Rust owns the canonical execution order. Kotlin dispatches each stage to
 /// the Android/image APIs that require Bitmap and ML Kit access.
 #[no_mangle]
 pub extern "system" fn Java_com_kajo_otdslr_RustCoreBridge_nativePipelinePlan(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _this: JObject,
     _low_light_priority: jboolean,
 ) -> jintArray {
