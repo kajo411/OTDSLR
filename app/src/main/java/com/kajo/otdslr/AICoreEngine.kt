@@ -2,6 +2,7 @@ package com.kajo.otdslr
 
 import android.content.Context
 import android.graphics.Bitmap
+import kotlinx.coroutines.CancellationException
 
 /**
  * Android-facing execution adapter for the Rust-owned AI Core pipeline.
@@ -77,6 +78,8 @@ object AICoreEngine {
                             ?: error("Bokeh stage requested before image development")
                         val bokeh = try {
                             NaturalBokehEngine.process(context.applicationContext, input)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (_: OutOfMemoryError) {
                             null
                         } catch (_: Exception) {
