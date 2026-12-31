@@ -44,7 +44,12 @@ object AICoreEngine {
                 when (stage) {
                     1 -> {
                         onProgress(0.15f, "Rust pipeline: adaptive denoise")
-                        val denoised = AdaptiveDenoiseEngine.process(
+                        val denoised = NeuralDenoiseEngine.process(
+                            source = source,
+                            strength = decision.denoiseStrength
+                        ) { progress, message ->
+                            onProgress(0.15f + progress * 0.30f, message)
+                        } ?: AdaptiveDenoiseEngine.process(
                             source = source,
                             strength = decision.denoiseStrength,
                             detailRecovery = decision.detailRecovery
