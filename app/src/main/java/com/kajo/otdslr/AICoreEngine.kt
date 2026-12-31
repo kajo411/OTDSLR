@@ -3,11 +3,11 @@ package com.kajo.otdslr
 import android.graphics.Bitmap
 
 /**
- * The single execution pipeline for OTDSLR photo intelligence.
- * Compute AI owns analysis and decisions; processing modules are coordinated tools.
+ * Android-facing execution adapter for the Rust-owned AI Core pipeline.
+ * Rust determines stage order; Kotlin dispatches stages requiring Android APIs.
  */
 object AICoreEngine {
-    const val ENGINE_VERSION = "2.0"
+    const val ENGINE_VERSION = "2.1-rust"
 
     data class Result(
         val bitmap: Bitmap,
@@ -29,41 +29,74 @@ object AICoreEngine {
 
         onProgress(0.04f, "Compute AI: understanding image")
         val decision = ComputeAI.analyze(source, requestedLook, autoMode)
+        val stages = RustCoreBridge.pipelineStages(
+            lowLightPriority = decision.denoisePriority == "ELEVATED"
+        )
 
-        onProgress(0.15f, "Compute AI: executing adaptive denoise")
-        val denoised = AdaptiveDenoiseEngine.process(source) { progress, message ->
-            onProgress(0.15f + progress * 0.32f, message)
-        }
-
+        var denoisedBitmap: Bitmap? = null
+        var denoiseReport: AdaptiveDenoiseEngine.Report? = null
+        var outputBitmap: Bitmap? = null
+        var qualityReport: ComputeAI.QualityReport? = null
         var outputTransferred = false
+
         try {
-            onProgress(0.49f, "Compute AI: developing image")
-            val rendered = ImageEnhancer.enhance(
-                denoised.bitmap,
-                decision.selectedLook,
-                prompt
-            ) { progress, message ->
-                onProgress(0.49f + progress * 0.43f, message)
+            stages.forEachIndexed { index, stage ->
+                when (stage) {
+                    1 -> {
+                        onProgress(0.15f, "Rust pipeline: adaptive denoise")
+                        val denoised = AdaptiveDenoiseEngine.process(source) { progress, message ->
+                            onProgress(0.15f + progress * 0.30f, message)
+                        }
+                        denoisedBitmap = denoised.bitmap
+                        denoiseReport = denoised.report
+                    }
+                    2 -> {
+                        onProgress(0.47f, "Rust pipeline: image development")
+                        val input = denoisedBitmap ?: source
+                        outputBitmap = ImageEnhancer.enhance(
+                            input,
+                            decision.selectedLook,
+                            prompt
+                        ) { progress, message ->
+                            onProgress(0.47f + progress * 0.42f, message)
+                        }
+                    }
+                    3 -> {
+                        onProgress(0.92f, "Rust pipeline: quality evaluation")
+                        val output = outputBitmap
+                            ?: error("Rust pipeline requested evaluation before development")
+                        qualityReport = ComputeAI.evaluate(source, output)
+                    }
+                    else -> error("Unknown Rust AI Core pipeline stage: $stage")
+                }
+                onProgress(
+                    0.92f + (index + 1).toFloat() / stages.size.coerceAtLeast(1) * 0.07f,
+                    "Rust pipeline: stage ${index + 1}/${stages.size}"
+                )
             }
 
-            try {
-                onProgress(0.94f, "Compute AI: evaluating result")
-                val quality = ComputeAI.evaluate(source, rendered)
-                onProgress(1f, "Compute AI: processing complete")
-                outputTransferred = true
-                return Result(
-                    bitmap = rendered,
-                    selectedLook = decision.selectedLook,
-                    sceneDecision = decision.scene,
-                    computeReport = decision,
-                    denoiseReport = denoised.report,
-                    qualityReport = quality
-                )
-            } finally {
-                if (!outputTransferred && !rendered.isRecycled) rendered.recycle()
-            }
+            val finalBitmap = outputBitmap
+                ?: error("Rust AI Core pipeline did not produce an output image")
+            val finalDenoiseReport = denoiseReport
+                ?: error("Rust AI Core pipeline did not produce a denoise report")
+            val finalQualityReport = qualityReport
+                ?: error("Rust AI Core pipeline did not evaluate the output")
+
+            onProgress(1f, "Compute AI: processing complete")
+            outputTransferred = true
+            return Result(
+                bitmap = finalBitmap,
+                selectedLook = decision.selectedLook,
+                sceneDecision = decision.scene,
+                computeReport = decision,
+                denoiseReport = finalDenoiseReport,
+                qualityReport = finalQualityReport
+            )
         } finally {
-            if (!denoised.bitmap.isRecycled) denoised.bitmap.recycle()
+            denoisedBitmap?.let { if (!it.isRecycled) it.recycle() }
+            if (!outputTransferred) {
+                outputBitmap?.let { if (!it.isRecycled) it.recycle() }
+            }
         }
     }
 }
